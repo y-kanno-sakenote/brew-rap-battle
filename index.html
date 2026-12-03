@@ -21,7 +21,9 @@
 
   /* 扉：スマホは縦に2枚（上が聞く）、広い画面は横に2枚 */
   .doors{display:grid;gap:16px}
-  @media (min-width:720px){ .doors{grid-template-columns:1fr 1fr} }
+  /* 聞くをしまっている間は扉1枚：広い画面で広がりすぎないよう幅を絞る（戻すときは下の行を消して2列に戻す） */
+  .doors{max-width:440px;margin:0 auto}
+  /* @media (min-width:720px){ .doors{grid-template-columns:1fr 1fr} } */
   .door{display:flex;flex-direction:column;text-decoration:none;padding:24px 16px 16px;overflow:hidden;
         -webkit-tap-highlight-color:transparent;transition:transform .18s,border-color .18s}
   .door:hover{transform:translateY(-3px);border-color:var(--gold2)}
@@ -60,6 +62,7 @@
   </header>
 
   <nav class="doors">
+    <!-- 聞くの扉は一旦しまう（2026-12-03 オーナー指示：曲は個別リンクで数人に見てもらう段階）。戻すときはこのコメントを外し、下の .doors の上限も外す
     <a class="door panel" href="kiku.html">
       <span class="art duo">
         <img class="stk" src="img/pose/yeast.png" alt="" width="200" height="200">
@@ -68,6 +71,7 @@
       </span>
       <span class="lbl"><b>聞く</b><span class="sub">声のついた掛け合いを、歌詞といっしょに。</span></span>
     </a>
+    -->
     <a class="door panel" href="tsukuru.html">
       <span class="art five">
         <img class="stk" src="img/chars/koji.png" alt="" width="200" height="200">
