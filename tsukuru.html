@@ -1262,7 +1262,7 @@ async function renderBattle(){
       });
       const flavor = FLAVORS[Math.floor(rng(seed^999)()*FLAVORS.length)];
       html += `<div class="drop">🎤 …mic drop.</div>`;
-      html += `<div class="cheer">🍶 今宵の一杯は「${flavor}」で乾杯</div>`;
+      html += `<div class="cheer">今宵の一杯は「${flavor}」で乾杯</div>`;
       battle.innerHTML = html;
       beat.innerHTML = Array.from({length:16}).map((_,i)=>`<i style="animation-delay:${(i*0.06).toFixed(2)}s"></i>`).join("");
       stage.style.display="block";
@@ -1293,7 +1293,7 @@ async function renderBattle(){
   }
   const flavor = FLAVORS[Math.floor(rng(seed^999)()*FLAVORS.length)];
   html += `<div class="drop">🎤 …mic drop.</div>`;
-  html += `<div class="cheer">🍶 今宵の一杯は「${flavor}」で乾杯</div>`;
+  html += `<div class="cheer">今宵の一杯は「${flavor}」で乾杯</div>`;
   battle.innerHTML = html;
 
   beat.innerHTML = Array.from({length:16}).map((_,i)=>`<i style="animation-delay:${(i*0.06).toFixed(2)}s"></i>`).join("");
@@ -1376,7 +1376,7 @@ function drawAiBattle(data, aId){
     delay += 0.15;
   });
   battle.appendChild(mk('div', 'drop', '🎤 …mic drop.'));
-  battle.appendChild(mk('div', 'cheer', `🍶 今宵の一杯は「${data.flavor}」で乾杯`));
+  battle.appendChild(mk('div', 'cheer', `今宵の一杯は「${data.flavor}」で乾杯`));
 }
 function aiError(message, backToMix){
   if(backToMix){ engineSel.value = 'template'; engineSel.dispatchEvent(new Event('change')); }
@@ -1389,7 +1389,7 @@ function aiError(message, backToMix){
 
 async function renderBattleClaude(aId, bId, bars) {
   if (!(bars >= 4)) bars = 8;   // 「最短」(2)は蔵出し専用。中継には送らない
-  aiLoading(`🍶 しぼっています...<br><span style="font-size:12px; color:var(--sub);">（韻を練っています。1〜2分）</span>`);
+  aiLoading(`韻を練っています…<br><span style="font-size:12px; color:var(--sub);">（1〜2分）</span>`);
   const style = (document.getElementById('battleStyle')||{}).value || 'standard';
   const theme = currentTheme();
   try {
@@ -1518,7 +1518,7 @@ async function renderBattleOllama(aId, bId, bars){
     });
 
     html += `<div class="drop">🎤 …mic drop.</div>`;
-    html += `<div class="cheer">🍶 今宵の一杯は「${esc(data.flavor||'一献')}」で乾杯</div>`;
+    html += `<div class="cheer">今宵の一杯は「${esc(data.flavor||'一献')}」で乾杯</div>`;
     battle.innerHTML = html;
 
     // 採掘用コーパスへ蓄積（B案と同じ器。model名で出所が分かる。gate/tries はゲートの記録）
