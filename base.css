@@ -1,0 +1,59 @@
+/* 醸造ラップバトル 聞く／分かれ道の共通スタイル
+   醸造ラップの トップ／聞く／1曲 の3画面で共通。
+   見た目は今の醸造ラップ（jozo/index.html）の値をそのまま持ってくる：紫の放射の光・金のグラデ題字・明朝・白フチのステッカー・生成りの丸顔・パネル。
+   減らすのは情報の量だけで、雰囲気は削らない（2026-12-02 オーナー判断）。
+   余白は 4 / 8 / 16 / 24 / 40 を基本に使う。 */
+:root{
+  --bg:#0d0b10; --bg2:#15121b; --ink:#f5f0e6; --sub:#b7a98f; --dim:#6f6658;
+  --gold:#e8c15a; --gold2:#c99a2e; --line:#2a2533; --card:#1a1622;
+  --sans:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+  --mincho:"Hiragino Mincho ProN","Yu Mincho",serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(120% 80% at 50% -10%,#241a2e 0%,var(--bg) 55%) fixed;
+     color:var(--ink);font-family:var(--sans);line-height:1.7;-webkit-font-smoothing:antialiased}
+.wrap{max-width:560px;margin:0 auto;padding:24px 16px 40px}
+a{color:inherit}
+button{font:inherit;color:inherit}
+.sub{color:var(--sub);font-size:13px}
+.back{display:inline-block;margin:0 0 16px;color:var(--sub);font-size:13px;text-underline-offset:3px}
+a:focus-visible,button:focus-visible,.ln:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+
+/* 題字（今の醸造ラップの header と同じ） */
+.brand{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.5em;color:var(--gold)}
+.title{margin:0;font-family:var(--mincho);font-weight:900;line-height:1.3;
+       background:linear-gradient(180deg,#fff 0%,var(--gold) 60%,var(--gold2) 100%);
+       -webkit-background-clip:text;background-clip:text;color:transparent;
+       text-shadow:0 2px 20px rgba(232,193,90,.15)}
+
+/* パネル（今の「対戦カードを選べ」の箱と同じ） */
+.panel{background:linear-gradient(180deg,var(--card),#151019);border:1px solid var(--line);
+       border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+
+/* 絵：全身は今の選択カードと同じ白フチのステッカー、顔は今の結果画面と同じ生成りの丸 */
+.stk{filter:drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)
+            drop-shadow(0 0 1px rgba(0,0,0,.4)) drop-shadow(0 6px 8px rgba(0,0,0,.35))}
+.face{display:block;flex:none;border-radius:50%;background:#f4ecdc;border:2px solid #fff;
+      box-shadow:0 1px 4px rgba(0,0,0,.35);object-fit:cover}
+
+/* 再生部品（1曲のページ） */
+.ctrl{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:16px;padding:8px 0;background:var(--bg)}
+.play{flex:none;width:48px;height:48px;border:0;border-radius:50%;
+      background:linear-gradient(180deg,var(--gold),var(--gold2));color:#2a1e00;
+      display:grid;place-items:center;cursor:pointer}
+.seek{flex:1;min-width:0;accent-color:var(--gold);height:32px}
+.time{flex:none;color:var(--sub);font-size:13px;font-variant-numeric:tabular-nums}
+.lyr{margin-top:8px}
+.vs{margin-top:16px;padding:16px;border-radius:14px;background:var(--card)}
+.who{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-family:var(--mincho);font-weight:800;font-size:16px}
+.ln{margin:0 0 4px;padding-left:16px;border-left:2px solid transparent;font-family:var(--mincho);font-size:16px;line-height:1.9;
+    color:var(--sub);cursor:pointer;transition:color .15s}
+.ln.now{color:var(--ink);border-left-color:var(--gold)}
+.ln.past{color:var(--dim)}
+.ln .r{text-decoration:underline dotted;text-decoration-color:var(--dim);text-underline-offset:4px}
+.ln .r.hit{color:var(--gold);font-weight:700;text-decoration-color:transparent}
+
+footer{margin-top:40px;text-align:center;color:var(--sub);font-size:11px;line-height:1.9}
+footer p{margin:0}
+@media (prefers-reduced-motion:reduce){.ln,.door,.door img,.jk img{transition:none}}

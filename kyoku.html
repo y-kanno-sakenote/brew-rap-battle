@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- 1曲のページ（kyoku.html#exp_hi3 など）・トップの見た目にそろえる
+     絵・誰と誰か・お題・再生・歌詞（4バース全部）だけ。
+     歌っている方の絵が、今の選択カードと同じポーズの絵に替わる（誰が歌っているかを絵で）。 -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>醸造ラップバトル｜SAKENOTE</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .jk{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:400px;margin:0 auto}
+  .jk img{display:block;width:100%;height:auto;aspect-ratio:1;transition:transform .18s}
+  .jk img:nth-child(1){transform:rotate(-4deg)} .jk img:nth-child(2){transform:rotate(3deg)}
+  .jk img.on{transform:rotate(0) scale(1.06);transition:none}
+  .head{margin:24px 0 16px;text-align:center}
+  .head h1{font-size:22px}
+  .head .title{font-size:24px}
+  .head .vsx{font-family:var(--sans);font-size:13px;letter-spacing:.2em;margin:0 8px}
+  .head .sub{margin:4px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="kiku.html">曲の一覧へ</a>
+  <div class="jk" id="jk"></div>
+  <div class="head">
+    <h1 class="title" id="ttl"></h1>
+    <p class="sub" id="theme"></p>
+  </div>
+  <div id="pl"></div>
+  <footer><p>歌詞も声もAIで作ったもの。<br>© SAKENOTE</p></footer>
+</div>
+<script src="songs/songs.js"></script>
+<script src="player.js"></script>
+<script>
+  const id = location.hash.slice(1);
+  const s = SONGS.find(x => x.id === id) || SONGS[0];
+  document.title = songTitle(s) + "｜醸造ラップバトル｜SAKENOTE";
+  document.getElementById("ttl").innerHTML = NAMES[s.chars[0]] + '<span class="vsx">vs</span>' + NAMES[s.chars[1]];
+  const th = document.getElementById("theme");
+  if (s.theme) th.textContent = "お題　" + s.theme; else th.remove();
+
+  const jk = document.getElementById("jk");
+  jk.innerHTML = s.chars.map(c => `<img class="stk" data-c="${c}" src="img/chars/${c}.png" alt="${NAMES[c]}" width="200" height="200">`).join("");
+  s.chars.forEach(c => { new Image().src = "img/pose/" + c + ".png"; });  // ポーズの絵を先に読んでおく（替わる瞬間に白くならないように）
+
+  let singing = null;
+  mountPlayer(document.getElementById("pl"), s, who => {
+    if (who === singing) return;
+    singing = who;
+    jk.querySelectorAll("img").forEach(img => {
+      const on = img.dataset.c === who;
+      img.src = "img/" + (on ? "pose" : "chars") + "/" + img.dataset.c + ".png";
+      img.classList.toggle("on", on);
+    });
+  });
+</script>
+</body>
+</html>

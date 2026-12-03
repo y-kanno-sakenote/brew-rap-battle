@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>醸造ラップバトル ジェネレーター｜SAKENOTE</title>
+<style>
+  :root{
+    --bg:#0d0b10; --bg2:#15121b; --ink:#f5f0e6; --sub:#b7a98f;
+    --gold:#e8c15a; --gold2:#c99a2e; --red:#d24b4b; --blue:#5b8cc9;
+    --line:#2a2533; --card:#1a1622;
+    --sans:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    --mincho:"Hiragino Mincho ProN","Yu Mincho",serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(120% 80% at 50% -10%,#241a2e 0%,var(--bg) 55%) fixed;
+       color:var(--ink);font-family:var(--sans);line-height:1.7;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 80px}
+  header{text-align:center;margin-bottom:22px}
+  .brand{letter-spacing:.5em;font-size:12px;color:var(--gold);margin:0 0 8px;font-weight:700}
+  h1{font-family:var(--mincho);font-size:clamp(28px,6vw,46px);margin:0;font-weight:900;
+     background:linear-gradient(180deg,#fff 0%,var(--gold) 60%,var(--gold2) 100%);
+     -webkit-background-clip:text;background-clip:text;color:transparent;
+     text-shadow:0 2px 20px rgba(232,193,90,.15)}
+  .tag{color:var(--sub);font-size:13px;margin-top:8px}
+  .panel{background:linear-gradient(180deg,var(--card),#151019);border:1px solid var(--line);
+         border-radius:18px;padding:20px;margin-top:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+  .panel h2{font-size:13px;letter-spacing:.2em;color:var(--gold);margin:0 0 14px;font-weight:700}
+  /* 並び：PC＝5枚横並び／中くらい＝3枚／スマホ＝2列。余った1枚は中央に寄せる（flexの中央寄せで奇数も自然に収まる） */
+  .grid{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+  .grid>.fighter{flex:0 0 calc((100% - 40px) / 5)}
+  @media (max-width:759px){ .grid>.fighter{flex-basis:calc((100% - 20px) / 3)} }
+  @media (max-width:559px){
+    .panel{padding:16px 12px}
+    .grid{gap:6px;margin-inline:-8px}  /* 絵を大きくするため、パネルの内側の余白を少し借りる */
+    .grid>.fighter{flex-basis:calc((100% - 6px) / 2);padding:8px 4px 10px}
+  }
+  /* カードは控えめ（地も枠も出さない）。絵＝ステッカーが主役。枠は触れた時と選んだ時だけ */
+  .fighter{position:relative;background:none;border:1.5px solid transparent;border-radius:14px;
+           padding:10px 8px 12px;cursor:pointer;transition:.18s;text-align:center;user-select:none}
+  .fighter:hover{transform:translateY(-3px);border-color:var(--line)}
+  /* キャラ絵は .emoji の中の img（読めない時は onerror で .emoji の中身が絵文字に戻る＝72px） */
+  .fighter .emoji{font-size:72px;line-height:1.4;display:block;margin-bottom:4px}
+  /* ステッカー風：白いフチ3.5px（drop-shadowを上下左右に重ねる）＋外に影。カード幅いっぱい（原寸200px）。カードごとに少し傾け、選ぶとまっすぐ少し大きく。4サイト同じ値 */
+  .fighter .emoji img{display:block;width:min(190px,100%);aspect-ratio:1;height:auto;margin:6px auto 4px;
+    transform:rotate(var(--tilt,0deg));transition:transform .18s;
+    filter:drop-shadow(3.5px 0 0 #fff) drop-shadow(-3.5px 0 0 #fff) drop-shadow(0 3.5px 0 #fff) drop-shadow(0 -3.5px 0 #fff)
+           drop-shadow(0 0 1px rgba(0,0,0,.4)) drop-shadow(0 6px 8px rgba(0,0,0,.35))}
+  .fighter:nth-child(5n+1){--tilt:-4deg} .fighter:nth-child(5n+2){--tilt:3deg} .fighter:nth-child(5n+3){--tilt:-2deg}
+  .fighter:nth-child(5n+4){--tilt:4deg} .fighter:nth-child(5n){--tilt:-3deg}
+  /* 選ぶとすぐにポーズ違いの絵（まっすぐ×1.08）に替わり、その場で軽く跳ねる。傾きを戻す動きは見せない */
+  .fighter.sel-a .emoji img,.fighter.sel-b .emoji img{transform:rotate(0deg) scale(1.08);transition:none;animation:posehop .25s ease-out}
+  @keyframes posehop{
+    0%  {transform:translateY(0) rotate(0deg) scale(1.08)}
+    45% {transform:translateY(-8px) rotate(0deg) scale(1.12)}
+    100%{transform:translateY(0) rotate(0deg) scale(1.08)}
+  }
+  @media (prefers-reduced-motion: reduce){ .fighter,.fighter .emoji img{transition:none} .fighter.sel-a .emoji img,.fighter.sel-b .emoji img{animation:none} }
+  /* 名前の行の右端に ⓘ（絵とも名前とも重ならない） */
+  .fighter .fhead{position:relative;display:block}
+  .fighter .fname{display:block;font-family:var(--mincho);font-size:19px;font-weight:800;line-height:1.35}
+  .fighter .fdesc{display:block;font-size:11px;color:var(--sub);margin-top:4px;min-height:28px}
+  /* 説明は1文1行（2行に揃える）。各文は句点込み11字以内（desc を短くした）。カードがそれより狭い時だけ字を小さくする */
+  .fighter{container-type:inline-size}
+  .fighter .fdesc .ln{display:block;white-space:nowrap;font-size:min(11px,calc(100cqi / 11.5))}
+  .fighter.sel-a{border-color:var(--red);box-shadow:0 0 0 2px rgba(210,75,75,.35),0 0 24px rgba(210,75,75,.25)}
+  .fighter.sel-b{border-color:var(--blue);box-shadow:0 0 0 2px rgba(91,140,201,.35),0 0 24px rgba(91,140,201,.25)}
+  .fighter .badge{position:absolute;top:-9px;right:-9px;font-size:10px;font-weight:800;padding:3px 8px;
+                  border-radius:20px;color:#fff}
+  .badge.a{background:var(--red)} .badge.b{background:var(--blue)}
+  .pinfo{position:absolute;top:50%;right:-4px;transform:translateY(-50%);width:40px;height:40px;display:flex;align-items:center;justify-content:center;padding:0;background:none;border:none;color:var(--sub);font-size:17px;cursor:pointer;line-height:1;z-index:2;transition:color .15s}
+  .pinfo:hover{color:var(--gold)}
+  .pmodal{position:fixed;inset:0;background:rgba(0,0,0,.66);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+  .pcard{background:var(--bg2);border:1px solid var(--line);border-radius:16px;max-width:640px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .pcard h3{font-family:var(--mincho);font-size:22px;margin:0 0 4px}
+  .pcard .pdesc{color:var(--sub);font-size:12px;margin-bottom:14px}
+  .pcard .prow{font-size:13px;margin:5px 0;line-height:1.65}
+  .pcard .prow b{color:var(--gold2)}
+  .pcard table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}
+  .pcard th,.pcard td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;line-height:1.5}
+  .pcard th{color:var(--sub);font-weight:700;white-space:nowrap}
+  .pcard .pdis{color:#e8b0a0} .pcard .presp{color:#a8c8e0}
+  .pcard .pclose{float:right;background:none;border:1px solid var(--line);border-radius:8px;color:var(--sub);cursor:pointer;padding:4px 12px;font-size:12px}
+  .pcard .pclose:hover{color:var(--ink);border-color:var(--gold2)}
+  .hint{font-size:12px;color:var(--sub);margin-top:12px;text-align:center}
+  .controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:18px}
+  .opt{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--sub)}
+  .kodawari{flex-basis:100%;text-align:center;font-size:13px;color:var(--sub)}
+  .kodawari summary{cursor:pointer}
+  .kodawari .controls{margin-top:10px}
+  select{background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+         padding:7px 10px;font-family:var(--sans);font-size:13px}
+  .btn{border:none;border-radius:999px;padding:14px 30px;font-size:16px;font-weight:800;cursor:pointer;
+       font-family:var(--mincho);letter-spacing:.08em;transition:.15s}
+  .btn-main{background:linear-gradient(180deg,var(--gold),var(--gold2));color:#2a1e00;
+            box-shadow:0 8px 24px rgba(232,193,90,.3)}
+  .btn-main:hover{transform:translateY(-2px)}
+  .btn-main:disabled{opacity:.4;cursor:not-allowed;transform:none}
+  .btn-ghost{background:transparent;color:var(--gold);border:1px solid var(--gold2);font-size:13px;padding:9px 18px}
+  .btn-ghost:hover{background:rgba(232,193,90,.1)}
+  .btn-ghost:disabled{opacity:.4;cursor:not-allowed;background:transparent}
+  #stage{margin-top:22px;display:none}
+  .vs-head{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:16px}
+  .vs-head .who{font-family:var(--mincho);font-size:22px;font-weight:900}
+  .vs-head .who.a{color:var(--red)} .vs-head .who.b{color:var(--blue)}
+  .vs-head .vs{font-size:14px;color:var(--gold);font-weight:800;letter-spacing:.2em}
+  .beat{display:flex;gap:5px;justify-content:center;margin:0 0 18px;height:20px;align-items:flex-end}
+  .beat i{width:5px;background:var(--gold2);border-radius:3px;animation:bounce 1s ease-in-out infinite}
+  @keyframes bounce{0%,100%{height:6px;opacity:.4}50%{height:20px;opacity:1}}
+  .verse{background:var(--card);border-radius:14px;padding:16px 18px;margin-bottom:14px;border-left:4px solid;
+         opacity:0;transform:translateY(12px);animation:rise .5s forwards}
+  @keyframes rise{to{opacity:1;transform:none}}
+  .verse.a{border-color:var(--red)} .verse.b{border-color:var(--blue)}
+  .verse .head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-family:var(--mincho);font-weight:800}
+  .verse .head .em{font-size:22px}
+  /* 顔アイコン（結果の画面・人格の窓）：丸・生成りの地・白フチ2px＋薄い影＝キャラカードのステッカーと同じ系統。4サイト同じ値 */
+  .ficon{display:inline-block;vertical-align:middle;box-sizing:border-box;border-radius:50%;background:#f4ecdc;
+        border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);object-fit:cover}
+  .ficon-alt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .verse .head .em>.ficon{display:block}
+  .vs-head .who{display:inline-flex;align-items:center;gap:8px}
+  .verse .head .rk{font-size:10px;color:var(--sub);font-weight:600;letter-spacing:.05em;margin-left:auto}
+  .verse.a .head{color:var(--red)} .verse.b .head{color:var(--blue)}
+  .verse .bars{font-size:17px;font-family:var(--mincho);white-space:pre-line;line-height:2}
+  .verse .rhyme{color:var(--gold);font-weight:700}
+  .drop{text-align:center;margin:22px 0 4px;font-family:var(--mincho);font-size:clamp(22px,5vw,34px);
+        font-weight:900;color:var(--gold);opacity:0;animation:rise .5s .2s forwards}
+  .cheer{text-align:center;color:var(--sub);font-size:13px;margin-bottom:6px;opacity:0;animation:rise .5s .35s forwards}
+  .stage-ctrls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;
+         background:var(--gold);color:#2a1e00;padding:10px 20px;border-radius:999px;font-weight:800;
+         font-size:13px;transition:.25s;pointer-events:none;z-index:20}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  footer{text-align:center;color:var(--sub);font-size:11px;margin-top:34px;line-height:1.9}
+  .kicker{display:inline-block;font-size:10px;color:#7a6f5c;border:1px solid var(--line);
+          border-radius:6px;padding:2px 8px;margin-top:6px}
+  .updated{display:inline-block;font-size:10px;color:#8a7f6c;letter-spacing:.04em;margin-top:8px;opacity:.85}
+  .back{display:inline-block;margin:0 0 16px;color:var(--sub);font-size:13px;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="./">醸造ラップバトル</a>
+  <header>
+    <p class="brand">SAKENOTE PRESENTS</p>
+    <h1>醸造ラップバトル</h1>
+    <p class="tag">麹・酵母・杜氏・乳酸菌・酒米 ── 蔵の中の MC たちが韻を踏む</p>
+  </header>
+
+  <div class="panel">
+    <h2>対戦カードを選べ</h2>
+    <div class="grid" id="roster"></div>
+    <p class="hint" id="selHint">上から2体を選ぶと対戦成立。1体目が <span style="color:var(--red)">赤コーナー</span>、2体目が <span style="color:var(--blue)">青コーナー</span>。</p>
+    <div class="controls">
+      <label class="opt">つくり方
+        <select id="engine"><option value="template" selected>蔵出し（すぐ出る）</option><option value="ollama">Ollama（手元のPCで）</option><option value="claude">しぼりたて（お題で）</option></select>
+      </label>
+      <label class="opt" id="themeOpt" style="display:none;">お題
+        <input type="text" id="battleTheme" list="themeList" placeholder="例：夏酒 vs 燗酒" autocomplete="off" maxlength="30"
+               style="background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;width:190px;">
+        <datalist id="themeList">
+          <option value="伝統 vs 革新"></option>
+          <option value="生酛 vs 速醸"></option>
+          <option value="香り重視 vs 味わい重視"></option>
+          <option value="純米 vs アル添"></option>
+          <option value="手作業 vs 機械化"></option>
+          <option value="夏酒 vs 燗酒"></option>
+          <option value="山田錦 vs 新品種"></option>
+          <option value="コスト vs 品質"></option>
+          <option value="精米歩合はどこまで削るべきか"></option>
+          <option value="熟成酒 vs 搾りたて"></option>
+          <option value="日本酒の海外展開"></option>
+          <option value="若手蔵人 vs ベテラン"></option>
+        </datalist>
+      </label>
+      <button class="btn btn-main" id="go" disabled>▶ バトル開始</button>
+      <details class="kodawari"><summary>こだわり</summary>
+        <div class="controls">
+          <label class="opt">長さ
+            <select id="bars"><option value="2">最短</option><option value="4">短い</option><option value="8" selected>ふつう</option><option value="12">長い</option></select>
+          </label>
+          <label class="opt" id="modeOpt">韻の踏み方
+            <select id="mode"><option value="solo" selected>自分の韻</option><option value="cross">相手に返す</option></select>
+          </label>
+          <label class="opt" id="styleOpt" style="display:none;">締め方
+            <select id="battleStyle"><option value="standard" selected>認め合う</option><option value="savage">煽りきる</option></select>
+          </label>
+          <label class="opt">音
+            <select id="beatSel"><option value="off" selected>なし</option><option value="boombap">ブンバップ</option><option value="lofi">ローファイ</option><option value="trap">トラップ</option><option value="funk">ファンク</option></select>
+          </label>
+        </div>
+      </details>
+    </div>
+
+    <div class="controls" id="ollamaArea" style="display:none; margin-top: 14px; width: 100%; justify-content: center; gap: 8px; flex-wrap: wrap;">
+      <label class="opt" style="display:flex; align-items:center; gap:8px;">
+        <span style="white-space:nowrap;">モデル:</span>
+        <input type="text" id="ollamaModel" placeholder="gemma4:12b" style="background:var(--bg2); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:13px; width:160px;">
+      </label>
+      <label class="opt" style="display:flex; align-items:center; gap:8px;">
+        <span style="white-space:nowrap;">ホスト:</span>
+        <input type="text" id="ollamaHost" placeholder="http://localhost:11434" style="background:var(--bg2); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:13px; width:200px;">
+      </label>
+      <span style="font-size:11px; color:var(--sub); display:block; text-align:center; width:100%; margin-top:4px;">※ 手元のOllamaと直接通信（無料）。</span>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div class="vs-head">
+      <span class="who a" id="nameA"></span>
+      <span class="vs">VS</span>
+      <span class="who b" id="nameB"></span>
+    </div>
+    <div class="beat" id="beat"></div>
+    <div id="battle"></div>
+    <div class="stage-ctrls">
+      <button class="btn btn-main" id="regen">🎲 もう一本</button>
+      <button class="btn btn-ghost" id="copy">📋 リリックをコピー</button>
+      <button class="btn btn-ghost" id="saveImg">🖼 画像で保存</button>
+      <button class="btn btn-ghost" id="swap">🔁 攻守交代</button>
+      <button class="btn btn-ghost" id="reset">← 対戦選び直す</button>
+    </div>
+  </div>
+
+  <div id="corpusTray" style="display:none; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; margin:18px auto 0; max-width:720px; padding:10px 14px; border:1px solid var(--line); border-radius:10px; background:var(--bg2); font-size:12px; color:var(--sub);">
+    <span>🧪 Claude/Ollamaコーパス <b id="corpusCount" style="color:var(--ink);">0</b> バトル蓄積（採掘用素材）</span>
+    <button class="btn btn-ghost" id="corpusExport" style="font-size:12px; padding:5px 10px;">⬇ 書き出し(.jsonl)</button>
+    <button class="btn btn-ghost" id="corpusClear" style="font-size:12px; padding:5px 10px;">🗑 クリア</button>
+  </div>
+
+  <footer>
+    歌詞はAIで書いたもの。用語は醸造の実際にもとづく。<br>
+    © SAKENOTE ｜ <a href="docs/corpus_viewer.html" style="color:inherit;text-decoration:none;cursor:text">遊び心</a>の社内ツール<br>
+    <span class="updated" id="updated">最終更新: 2026-09-28 09:58</span>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+<div class="pmodal" id="pmodal" style="display:none;"><div class="pcard" id="pcard"></div></div>
+
+<script>
+/* =========================================================
+   醸造ラップバトル ジェネレーター  (単語シグネチャ・エンジン方式)
+   ① 単一グローバル辞書 VOCAB（語→よみ・役割）
+   ② ロード時に末尾3母音シグネチャを自動計算し、役割ごとにバケット化
+   ③ キャラは「使う役割」＋「文テンプレ」だけを持ち、韻の合う語を差し込む
+   語彙ソース：日本酒の基（原料/香味特性別分類/製法/テイスティング）, 清酒酵母講演資料 ほか
+   ========================================================= */
+
+const R = s => `<span class="rhyme">${s}</span>`;
+function rng(seed){let s=seed>>>0||1;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return((s>>>0)%100000)/100000;};}
+function shuffle(a,rnd){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+// ---- かな→母音 ----
+const _V={};
+{const rows={a:"あかさたなはまやらわがざだばぱぁゃ",i:"いきしちにひみりゐぎじぢびぴぃ",u:"うくすつぬふむゆるぐずづぶぷぅゅ",e:"えけせてねへめれゑげぜでべぺぇ",o:"おこそとのほもよろをごぞどぼぽぉょ"};
+ for(const v in rows)for(const c of rows[v])_V[c]=v;}
+function vowels(s){const o=[];for(const ch of s){if(_V[ch])o.push(_V[ch]);else if(ch==="ー"||ch==="〜"){if(o.length)o.push(o[o.length-1]);}else if("んンっッ".includes(ch)){}else o.push("?");}return o.join("");}
+
+// ---- ① 単一グローバル辞書：語→{よみ, 役割}（役割名は全体でユニーク＝同一母音の意味グループ）----
+// ==== VOCAB_ATTRS (auto: docs/gen_attrs_js.py が docs/vocab_attrs.json から生成。手で編集しない) ====
+const VOCAB_ATTRS = {"麹":{"stage":"製麹","owner":"麹菌","spec":"一般"},"黄麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"白麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"黒麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"種麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"米麹":{"stage":"製麹","owner":"麹菌","spec":"一般"},"杜氏":{"stage":"通年","owner":"杜氏","spec":"一般"},"王子":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"講師":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"同志":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"吟醸":{"stage":"香味製品","owner":"共通","spec":"一般"},"大吟醸":{"stage":"香味製品","owner":"共通","spec":"一般"},"異常":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"非常":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"日常":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"清涼":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"白桃":{"stage":"香味製品","owner":"酵母","spec":"一般"},"黄桃":{"stage":"香味製品","owner":"酵母","spec":"一般"},"葡萄":{"stage":"香味製品","owner":"共通","spec":"一般"},"吟醸香":{"stage":"香味製品","owner":"酵母","spec":"専門"},"原料香":{"stage":"香味製品","owner":"酒米/麹菌/酵母","spec":"専門"},"芳香":{"stage":"香味製品","owner":"酵母","spec":"一般"},"果実香":{"stage":"香味製品","owner":"酵母","spec":"専門"},"華やか":{"stage":"香味製品","owner":"酵母","spec":"一般"},"爽やか":{"stage":"香味製品","owner":"共通","spec":"一般"},"鮮やか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"しなやか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"艶やか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"やわらか":{"stage":"香味製品","owner":"共通","spec":"一般"},"細やか":{"stage":"香味製品","owner":"杜氏","spec":"一般"},"高泡":{"stage":"醪","owner":"酵母","spec":"専門"},"玉泡":{"stage":"醪","owner":"酵母","spec":"専門"},"岩泡":{"stage":"醪","owner":"酵母","spec":"専門"},"薫酒":{"stage":"香味製品","owner":"共通","spec":"専門"},"爽酒":{"stage":"香味製品","owner":"共通","spec":"専門"},"濃醇":{"stage":"香味製品","owner":"共通","spec":"一般"},"醇酒":{"stage":"香味製品","owner":"共通","spec":"専門"},"熟酒":{"stage":"香味製品","owner":"共通","spec":"専門"},"芳醇":{"stage":"香味製品","owner":"共通","spec":"一般"},"精米":{"stage":"原料米","owner":"酒米","spec":"一般"},"蒸米":{"stage":"洗米蒸米","owner":"酒米","spec":"専門"},"苦味":{"stage":"香味製品","owner":"共通","spec":"一般"},"気合い":{"stage":"通年","owner":"杜氏/麹菌/酒米","spec":"韻合わせ"},"気概":{"stage":"通年","owner":"杜氏/麹菌/酒米","spec":"韻合わせ"},"酒米":{"stage":"原料米","owner":"酒米","spec":"一般"},"一般米":{"stage":"原料米","owner":"酒米","spec":"専門"},"甘味":{"stage":"香味製品","owner":"麹菌/乳酸菌/酒米","spec":"一般"},"乾杯":{"stage":"通年","owner":"共通","spec":"一般"},"万歳":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"山廃":{"stage":"酒母","owner":"乳酸菌","spec":"専門"},"乳酸菌":{"stage":"酒母","owner":"乳酸菌","spec":"一般"},"旨味":{"stage":"香味製品","owner":"共通","spec":"一般"},"純米":{"stage":"香味製品","owner":"共通","spec":"一般"},"洋梨":{"stage":"香味製品","owner":"酵母/乳酸菌/酒米","spec":"一般"},"祝杯":{"stage":"通年","owner":"共通","spec":"一般"},"白米":{"stage":"原料米","owner":"酒米/麹菌","spec":"一般"},"山田錦":{"stage":"原料米","owner":"酒米","spec":"固有"},"美山錦":{"stage":"原料米","owner":"酒米","spec":"固有"},"八反錦":{"stage":"原料米","owner":"酒米","spec":"固有"},"雄山錦":{"stage":"原料米","owner":"酒米","spec":"固有"},"神力":{"stage":"原料米","owner":"酒米","spec":"固有"},"生酛":{"stage":"酒母","owner":"乳酸菌","spec":"専門"},"菩提酛":{"stage":"酒母","owner":"乳酸菌","spec":"専門"},"山廃酛":{"stage":"酒母","owner":"乳酸菌","spec":"専門"},"徳利":{"stage":"通年","owner":"共通","spec":"一般"},"銚子":{"stage":"通年","owner":"共通","spec":"一般"},"一升瓶":{"stage":"香味製品","owner":"共通","spec":"一般"},"四合瓶":{"stage":"香味製品","owner":"共通","spec":"一般"},"鳩徳利":{"stage":"通年","owner":"共通","spec":"一般"},"酵母":{"stage":"酒母","owner":"酵母","spec":"一般"},"酵素":{"stage":"製麹","owner":"麹菌/酵母","spec":"一般"},"清酒酵母":{"stage":"酒母","owner":"酵母","spec":"専門"},"蔵付き酵母":{"stage":"酒母","owner":"酵母","spec":"専門"},"野生酵母":{"stage":"酒母","owner":"酵母","spec":"専門"},"焼酎酵母":{"stage":"醪","owner":"酵母","spec":"専門"},"泡盛酵母":{"stage":"醪","owner":"酵母","spec":"専門"},"花酵母":{"stage":"酒母","owner":"酵母","spec":"専門"},"協会酵母":{"stage":"酒母","owner":"酵母","spec":"専門"},"出芽酵母":{"stage":"酒母","owner":"酵母","spec":"専門"},"糖化酵素":{"stage":"製麹","owner":"麹菌/酵母","spec":"専門"},"精白米":{"stage":"原料米","owner":"酒米","spec":"専門"},"原料米":{"stage":"原料米","owner":"酒米","spec":"一般"},"精米歩合":{"stage":"原料米","owner":"酒米","spec":"専門"},"麹歩合":{"stage":"醪","owner":"麹菌/杜氏","spec":"専門"},"総米":{"stage":"醪","owner":"酒米","spec":"専門"},"汲水歩合":{"stage":"醪","owner":"杜氏/麹菌/酒米","spec":"専門"},"粕歩合":{"stage":"上槽貯蔵","owner":"杜氏/麹菌/酒米","spec":"専門"},"吟醸酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"貴醸酒":{"stage":"香味製品","owner":"共通","spec":"専門"},"醸造酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"蒸留酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"たかね錦":{"stage":"原料米","owner":"酒米","spec":"固有"},"千本錦":{"stage":"原料米","owner":"酒米","spec":"固有"},"紅麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"餅麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"出麹":{"stage":"製麹","owner":"麹菌","spec":"専門"},"留麹":{"stage":"醪","owner":"麹菌","spec":"専門"},"塩麹":{"stage":"通年","owner":"麹菌","spec":"一般"},"醤油麹":{"stage":"製麹","owner":"麹菌","spec":"一般"},"味噌麹":{"stage":"製麹","owner":"麹菌","spec":"一般"},"生麹":{"stage":"製麹","owner":"麹菌","spec":"一般"},"掛麹":{"stage":"醪","owner":"麹菌","spec":"専門"},"酒母麹":{"stage":"酒母","owner":"麹菌","spec":"専門"},"胞子":{"stage":"製麹","owner":"麹菌","spec":"一般"},"麹菌":{"stage":"製麹","owner":"麹菌","spec":"一般"},"黒麹菌":{"stage":"製麹","owner":"麹菌","spec":"専門"},"白麹菌":{"stage":"製麹","owner":"麹菌","spec":"専門"},"黄麹菌":{"stage":"製麹","owner":"麹菌","spec":"専門"},"酒母":{"stage":"酒母","owner":"乳酸菌/酵母","spec":"専門"},"速醸酒母":{"stage":"酒母","owner":"杜氏/乳酸菌","spec":"専門"},"麹室":{"stage":"製麹","owner":"麹菌/杜氏/乳酸菌","spec":"専門"},"酢酸菌":{"stage":"上槽貯蔵","owner":"共通","spec":"専門"},"コハク酸":{"stage":"醪","owner":"酵母/乳酸菌","spec":"専門"},"酢酸":{"stage":"醪","owner":"共通","spec":"一般"},"酪酸":{"stage":"酒母","owner":"共通","spec":"専門"},"乳酸":{"stage":"酒母","owner":"乳酸菌","spec":"一般"},"総酸":{"stage":"香味製品","owner":"共通","spec":"専門"},"リンゴ酸":{"stage":"醪","owner":"酵母/乳酸菌","spec":"専門"},"アミノ酸":{"stage":"醪","owner":"麹菌/乳酸菌","spec":"一般"},"辛口":{"stage":"香味製品","owner":"共通","spec":"一般"},"淡麗辛口":{"stage":"香味製品","owner":"共通","spec":"一般"},"甘口":{"stage":"香味製品","owner":"共通","spec":"一般"},"旨口":{"stage":"香味製品","owner":"共通","spec":"一般"},"銘柄":{"stage":"香味製品","owner":"共通","spec":"一般"},"杉玉":{"stage":"通年","owner":"杜氏","spec":"一般"},"のびやか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"きらびやか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"なめらか":{"stage":"香味製品","owner":"共通","spec":"一般"},"醪":{"stage":"醪","owner":"酵母/麹菌/乳酸菌","spec":"一般"},"山卸し":{"stage":"酒母","owner":"杜氏/乳酸菌","spec":"専門"},"踊り":{"stage":"醪","owner":"酵母/乳酸菌","spec":"専門"},"床もみ":{"stage":"製麹","owner":"杜氏/乳酸菌","spec":"専門"},"生酛造り":{"stage":"酒母","owner":"杜氏/乳酸菌","spec":"専門"},"寒造り":{"stage":"通年","owner":"杜氏/乳酸菌","spec":"専門"},"手造り":{"stage":"通年","owner":"杜氏/乳酸菌","spec":"一般"},"酒造り":{"stage":"通年","owner":"杜氏/乳酸菌","spec":"一般"},"山廃造り":{"stage":"酒母","owner":"杜氏/乳酸菌","spec":"専門"},"木桶造り":{"stage":"醪","owner":"杜氏/乳酸菌","spec":"専門"},"地酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"にごり酒":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"おり酒":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"隠し酒":{"stage":"通年","owner":"杜氏","spec":"韻合わせ"},"搾り":{"stage":"上槽貯蔵","owner":"杜氏","spec":"一般"},"仕込み":{"stage":"醪","owner":"杜氏","spec":"一般"},"三段仕込み":{"stage":"醪","owner":"杜氏","spec":"専門"},"濁り":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"二段仕込み":{"stage":"醪","owner":"杜氏","spec":"専門"},"木桶仕込み":{"stage":"醪","owner":"杜氏","spec":"専門"},"火落ち":{"stage":"上槽貯蔵","owner":"乳酸菌/杜氏","spec":"専門"},"原料処理":{"stage":"洗米蒸米","owner":"酒米/杜氏","spec":"専門"},"新酒":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"銘酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"仕込み水":{"stage":"醪","owner":"杜氏/酒米","spec":"専門"},"割水":{"stage":"上槽貯蔵","owner":"杜氏/酒米","spec":"専門"},"清酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"純米酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"冷酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"出品酒":{"stage":"香味製品","owner":"杜氏/酒米","spec":"専門"},"製成酒":{"stage":"上槽貯蔵","owner":"共通","spec":"専門"},"スピリッツ":{"stage":"通年","owner":"共通","spec":"一般"},"原酒":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"生原酒":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"無濾過原酒":{"stage":"上槽貯蔵","owner":"共通","spec":"一般"},"発酵":{"stage":"醪","owner":"酵母/乳酸菌","spec":"一般"},"並行複発酵":{"stage":"醪","owner":"麹菌/酵母","spec":"専門"},"乾燥":{"stage":"通年","owner":"共通","spec":"一般"},"乳酸発酵":{"stage":"酒母","owner":"乳酸菌/酵母/杜氏","spec":"専門"},"好適米":{"stage":"原料米","owner":"酒米","spec":"専門"},"酒造好適米":{"stage":"原料米","owner":"酒米","spec":"専門"},"麹米":{"stage":"洗米蒸米","owner":"酒米","spec":"専門"},"低温精米":{"stage":"原料米","owner":"酒米","spec":"専門"},"コシヒカリ":{"stage":"原料米","owner":"酒米","spec":"固有"},"掛け米":{"stage":"洗米蒸米","owner":"酒米","spec":"専門"},"洗米":{"stage":"洗米蒸米","owner":"酒米","spec":"専門"},"玄米":{"stage":"原料米","owner":"酒米","spec":"一般"},"最強":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"誓い":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"職人":{"stage":"通年","owner":"杜氏","spec":"一般"},"美酒":{"stage":"香味製品","owner":"共通","spec":"一般"},"搾りたて":{"stage":"上槽貯蔵","owner":"杜氏","spec":"一般"},"高らか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"糖化":{"stage":"製麹","owner":"麹菌","spec":"専門"},"強化":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"誇り":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"驕り":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"心白":{"stage":"原料米","owner":"酒米","spec":"専門"},"気迫":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"美学":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"土台":{"stage":"通年","owner":"酒米","spec":"韻合わせ"},"素材":{"stage":"通年","owner":"酒米","spec":"韻合わせ"},"鉄壁":{"stage":"通年","owner":"乳酸菌","spec":"韻合わせ"},"徹底":{"stage":"通年","owner":"乳酸菌","spec":"韻合わせ"},"天性":{"stage":"通年","owner":"乳酸菌","spec":"韻合わせ"},"天命":{"stage":"通年","owner":"乳酸菌","spec":"韻合わせ"},"火入れ":{"stage":"上槽貯蔵","owner":"杜氏","spec":"専門"},"櫂入れ":{"stage":"醪","owner":"杜氏","spec":"専門"},"打瀬":{"stage":"酒母","owner":"乳酸菌","spec":"専門"},"蓄え":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"言い伝え":{"stage":"通年","owner":"乳酸菌/杜氏","spec":"韻合わせ"},"熟成":{"stage":"上槽貯蔵","owner":"杜氏","spec":"専門"},"宿命":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"功績":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"追い込み":{"stage":"醪","owner":"杜氏","spec":"一般"},"意気込み":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"品種":{"stage":"原料米","owner":"酒米","spec":"専門"},"舞台":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"晴れやか":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"糖度":{"stage":"醪","owner":"酵母","spec":"一般"},"濃度":{"stage":"醪","owner":"共通","spec":"一般"},"速度":{"stage":"醪","owner":"酵母","spec":"一般"},"主役":{"stage":"通年","owner":"酵母","spec":"韻合わせ"},"活躍":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"スター":{"stage":"通年","owner":"酵母","spec":"韻合わせ"},"姿":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"うまさ":{"stage":"香味製品","owner":"共通","spec":"一般"},"昇華":{"stage":"通年","owner":"麹菌","spec":"韻合わせ"},"効果":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"重責":{"stage":"通年","owner":"杜氏","spec":"韻合わせ"},"布石":{"stage":"通年","owner":"杜氏","spec":"韻合わせ"},"無敵":{"stage":"通年","owner":"共通","spec":"韻合わせ"},"優勢":{"stage":"通年","owner":"共通","spec":"韻合わせ"}};
+// ==== /VOCAB_ATTRS ====
+// 語の使い方ロジック（工程順・縄張り・格の配置）。false にすれば従来どおり（韻・反復の保証には触らない＝同点内の優先だけ）
+const USAGE_LOGIC = true;
+const STAGE_ORDER = ["原料米","洗米蒸米","製麹","酒母","醪","上槽貯蔵","香味製品"];
+const OWNER_OF = {koji:"麹菌", yeast:"酵母", toji:"杜氏", lactic:"乳酸菌", rice:"酒米"};
+const VOCAB = {
+  // koji / person（末尾 o,u,i）
+  "麹":{y:"こうじ",r:"koji"},"黄麹":{y:"きこうじ",r:"koji"},"白麹":{y:"しろこうじ",r:"koji"},"黒麹":{y:"くろこうじ",r:"koji"},"種麹":{y:"たねこうじ",r:"koji"},"米麹":{y:"こめこうじ",r:"koji"},
+  "杜氏":{y:"とうじ",r:"person"},"王子":{y:"おうじ",r:"person"},"講師":{y:"こうじ",r:"person"},"同志":{y:"どうし",r:"person"},"職人":{y:"しょくにん",r:"person"},
+  // gin / degree（末尾 i,o,u）
+  "吟醸":{y:"ぎんじょう",r:"gin"},"大吟醸":{y:"だいぎんじょう",r:"gin"},
+  "異常":{y:"いじょう",r:"degree"},"非常":{y:"ひじょう",r:"degree"},"日常":{y:"にちじょう",r:"degree"},"清涼":{y:"せいりょう",r:"degree"},"最強":{y:"さいきょう",r:"degree"},
+  // fruit / aroma（末尾 u,o,u）
+  "白桃":{y:"はくとう",r:"fruit"},"黄桃":{y:"おうとう",r:"fruit"},"葡萄":{y:"ぶどう",r:"fruit"},
+  "吟醸香":{y:"ぎんじょうこう",r:"aroma"},"原料香":{y:"げんりょうこう",r:"aroma"},"芳香":{y:"ほうこう",r:"aroma"},"果実香":{y:"かじつこう",r:"aroma"},
+  // hanayaka（末尾 a,a,a）香味の形容 → 清酒酵母の新バケット
+  "華やか":{y:"はなやか",r:"hanayaka"},"爽やか":{y:"さわやか",r:"hanayaka"},"鮮やか":{y:"あざやか",r:"hanayaka"},"しなやか":{y:"しなやか",r:"hanayaka"},"艶やか":{y:"つややか",r:"hanayaka"},"やわらか":{y:"やわらか",r:"hanayaka"},"高らか":{y:"たからか",r:"hanayaka"},
+  // awa（末尾 a,a,a／form=物）発酵の泡 → 清酒酵母。hanayaka(様子)と同母音・別formで同居
+  "高泡":{y:"たかあわ",r:"awa"},"玉泡":{y:"たまあわ",r:"awa"},"岩泡":{y:"いわあわ",r:"awa"},
+  // type（末尾 u,i,u）
+  "薫酒":{y:"くんしゅ",r:"type"},"爽酒":{y:"そうしゅ",r:"type"},"濃醇":{y:"のうじゅん",r:"type"},"醇酒":{y:"じゅんしゅ",r:"type"},"熟酒":{y:"じゅくしゅ",r:"type"},"芳醇":{y:"ほうじゅん",r:"type"},
+  // mill / bitter / spirit（末尾 i,a,i）
+  "精米":{y:"せいまい",r:"mill"},"蒸米":{y:"むしまい",r:"mill"},
+  "苦味":{y:"にがみ",r:"bitter"},
+  "気合い":{y:"きあい",r:"spirit"},"気概":{y:"きがい",r:"spirit"},"誓い":{y:"ちかい",r:"spirit"},
+  // touka（末尾 o,u,a／form=工程）糖化＝麹菌の看板工程 → 麹菌の新バケット（糖化×強化で深く踏む）
+  "糖化":{y:"とうか",r:"touka"},"強化":{y:"きょうか",r:"touka"},
+  // grain / sweet / banzai / yamahai（末尾 a,a,i）
+  "酒米":{y:"さかまい",r:"grain"},"一般米":{y:"いっぱんまい",r:"grain"},
+  "甘味":{y:"あまみ",r:"sweet"},
+  "乾杯":{y:"かんぱい",r:"banzai"},"万歳":{y:"ばんざい",r:"banzai"},
+  "山廃":{y:"やまはい",r:"yamahai"},
+  // bug / umami / junmai / pear / shukuhai（末尾 u,a,i）
+  "乳酸菌":{y:"にゅうさんきん",r:"bug"},
+  "旨味":{y:"うまみ",r:"umami"},
+  "純米":{y:"じゅんまい",r:"junmai"},
+  "洋梨":{y:"ようなし",r:"pear"},
+  "祝杯":{y:"しゅくはい",r:"shukuhai"},
+  "白米":{y:"はくまい",r:"hakumai"},
+  // variety（末尾 i,i,i）酒米の名門品種
+  "山田錦":{y:"やまだにしき",r:"variety"},"美山錦":{y:"みやまにしき",r:"variety"},"八反錦":{y:"はったんにしき",r:"variety"},"雄山錦":{y:"おやまにしき",r:"variety"},"神力":{y:"しんりき",r:"variety"},
+  // shinpaku/kihaku（末尾 i,a,u）心白＝酒米の魂＋気迫・美学（心意気）→ 酒米の新バケット（心白×気迫で踏む）
+  "心白":{y:"しんぱく",r:"shinpaku"},"気迫":{y:"きはく",r:"kihaku"},"美学":{y:"びがく",r:"kihaku"},
+  // dodai（末尾 o,a,i／form=物）土台・素材＝酒米の原点語 → soft韻 uai で旨味/純米系と束なる
+  "土台":{y:"どだい",r:"dodai"},"素材":{y:"そざい",r:"dodai"},
+  // ---- 2026-09-24 Claude教師コーパス第2弾 ----
+  // teppeki（末尾 e,e,i／form=心意気）鉄壁の守り＝乳酸菌の大言層
+  "鉄壁":{y:"てっぺき",r:"teppeki"},"徹底":{y:"てってい",r:"teppeki"},"天性":{y:"てんせい",r:"teppeki"},"天命":{y:"てんめい",r:"teppeki"},
+  // hiire（末尾 i,i,e／form=工程）杜氏の手仕事
+  "火入れ":{y:"ひいれ",r:"hiire"},"櫂入れ":{y:"かいいれ",r:"hiire"},
+  // utase/takuwae（末尾 u,a,e）打瀬＝山卸し後の待ち期間（工程）／蓄え・言い伝え（物）＝生酛の時間
+  "打瀬":{y:"うたせ",r:"utase"},"蓄え":{y:"たくわえ",r:"takuwae"},"言い伝え":{y:"いいつたえ",r:"takuwae"},
+  // jukusei/shukumei（末尾 u,e,i）熟成（工程）／宿命・功績（心意気）＝杜氏の時間
+  "熟成":{y:"じゅくせい",r:"jukusei"},"宿命":{y:"しゅくめい",r:"shukumei"},"功績":{y:"こうせき",r:"shukumei"},
+  // ドロップイン・小役割
+  "追い込み":{y:"おいこみ",r:"shikomi"},"意気込み":{y:"いきごみ",r:"ikigomi"},
+  "品種":{y:"ひんしゅ",r:"hinshu"},"舞台":{y:"ぶたい",r:"butai"},
+  "晴れやか":{y:"はれやか",r:"nameraka"},
+  // ---- 2026-09-24 Claude教師コーパス第3弾（酵母増強の回） ----
+  // toudo（末尾 o,u,o／form=物）数値は食う側が操る＝清酒酵母
+  "糖度":{y:"とうど",r:"toudo"},"濃度":{y:"のうど",r:"toudo"},"速度":{y:"そくど",r:"toudo"},
+  // shuyaku/katsuyaku（末尾 u,a,u）スターの座＝清酒酵母
+  "主役":{y:"しゅやく",r:"shuyaku"},"活躍":{y:"かつやく",r:"katsuyaku"},
+  // star/sugata/umasa（末尾 u,a,a）華の看板＝清酒酵母
+  "スター":{y:"すたー",r:"star"},"姿":{y:"すがた",r:"sugata"},"うまさ":{y:"うまさ",r:"umasa"},
+  // 麹菌 oua 追加（糖化・強化・昇華・効果で4語族に）
+  "昇華":{y:"しょうか",r:"touka"},"効果":{y:"こうか",r:"kouka"},
+  // 杜氏 uei 追加（熟成・宿命・功績・重責・布石・無敵・優勢で7語バケットに）
+  "重責":{y:"じゅうせき",r:"shukumei"},"布石":{y:"ふせき",r:"fuseki"},"無敵":{y:"むてき",r:"muteki"},"優勢":{y:"ゆうせい",r:"muteki"},
+  // moto（末尾 i,o,o）生酛系酒母
+  "生酛":{y:"きもと",r:"moto"},"菩提酛":{y:"ぼだいもと",r:"moto"},"山廃酛":{y:"やまはいもと",r:"moto"},
+  // vessel（末尾 o,u,i）酒器 ※サービス編より。杜氏の「振る舞い」に使用
+  "徳利":{y:"とっくり",r:"vessel"},"銚子":{y:"ちょうし",r:"vessel"},"一升瓶":{y:"いっしょうびん",r:"vessel"},"四合瓶":{y:"よんごうびん",r:"vessel"},"鳩徳利":{y:"はとどっくり",r:"vessel"},
+  // ▼ 論文キーワード集（LLM抽出）より追加 ─ 母音は自動計算で該当バケットへ編入
+  // koubo（末尾 o,u,o）酵母・酵素 → 清酒酵母の新バケット
+  "酵母":{y:"こうぼ",r:"koubo"},"酵素":{y:"こうそ",r:"koubo"},"清酒酵母":{y:"せいしゅこうぼ",r:"koubo"},"蔵付き酵母":{y:"くらつきこうぼ",r:"koubo"},"野生酵母":{y:"やせいこうぼ",r:"koubo"},"焼酎酵母":{y:"しょうちゅうこうぼ",r:"koubo"},"泡盛酵母":{y:"あわもりこうぼ",r:"koubo"},"花酵母":{y:"はなこうぼ",r:"koubo"},"協会酵母":{y:"きょうかいこうぼ",r:"koubo"},"出芽酵母":{y:"しゅつがこうぼ",r:"koubo"},"糖化酵素":{y:"とうかこうそ",r:"koubo"},
+  // komeu（末尾 u,a,i）米・精米まわり → 弱かった uai バケットを強化（麹菌・酒米）
+  "精白米":{y:"せいはくまい",r:"komeu"},"原料米":{y:"げんりょうまい",r:"komeu"},"精米歩合":{y:"せいまいぶあい",r:"komeu"},"麹歩合":{y:"こうじぶあい",r:"komeu"},"総米":{y:"そうまい",r:"komeu"},"汲水歩合":{y:"くみみずぶあい",r:"komeu"},"粕歩合":{y:"かすぶあい",r:"komeu"},
+  // type（末尾 u,i,u）酒質分類の追加 → 既存 type 役割へ（酵母/杜氏/乳酸菌）
+  "吟醸酒":{y:"ぎんじょうしゅ",r:"type"},"貴醸酒":{y:"きじょうしゅ",r:"type"},"醸造酒":{y:"じょうぞうしゅ",r:"type"},"蒸留酒":{y:"じょうりゅうしゅ",r:"type"},
+  // variety（末尾 i,i,i）品種の追加 → 既存 variety 役割へ（酒米）
+  "たかね錦":{y:"たかねにしき",r:"variety"},"千本錦":{y:"せんぼんにしき",r:"variety"},
+  // koji（末尾 o,u,i）麹一族の追加 → 既存 koji 役割へ（麹菌/杜氏）
+  "紅麹":{y:"べにこうじ",r:"koji"},"餅麹":{y:"もちこうじ",r:"koji"},"出麹":{y:"でこうじ",r:"koji"},"留麹":{y:"とめこうじ",r:"koji"},"塩麹":{y:"しおこうじ",r:"koji"},"醤油麹":{y:"しょうゆこうじ",r:"koji"},"味噌麹":{y:"みそこうじ",r:"koji"},"生麹":{y:"なまこうじ",r:"koji"},"掛麹":{y:"かけこうじ",r:"koji"},"酒母麹":{y:"しゅぼこうじ",r:"koji"},"胞子":{y:"ほうし",r:"koji"},
+  // kojikin（末尾 u,i,i）麹菌の新バケット（麹菌）
+  "麹菌":{y:"こうじきん",r:"kojikin"},"黒麹菌":{y:"くろこうじきん",r:"kojikin"},"白麹菌":{y:"しろこうじきん",r:"kojikin"},"黄麹菌":{y:"きこうじきん",r:"kojikin"},
+  // shubo（末尾 i,u,o）酒母系の新バケット（乳酸菌）
+  "酒母":{y:"しゅぼ",r:"shubo"},"速醸酒母":{y:"そくじょうしゅぼ",r:"shubo"},"麹室":{y:"こうじむろ",r:"shubo"},
+  // bug 追加（末尾 u,a,i）酢酸菌 → 乳酸菌の既存 bug 役割へ
+  "酢酸菌":{y:"さくさんきん",r:"bug"},
+  // acid（末尾 a,u,a）有機酸 → 乳酸菌の新バケット
+  "コハク酸":{y:"こはくさん",r:"acid"},"酢酸":{y:"さくさん",r:"acid"},"酪酸":{y:"らくさん",r:"acid"},
+  // nyusan（末尾 u,u,a／form=味）乳酸そのもの → 乳酸菌。acid(aua)とは v2="ua" で束なる（グラデーション韻）
+  "乳酸":{y:"にゅうさん",r:"nyusan"},
+  // sousan（末尾 o,u,a／form=味）─ sig3はnyusanと別だが **soft韻 uua が一致**するので同一バケットで踏み合う
+  "総酸":{y:"そうさん",r:"sousan"},
+  // ringosan（末尾 i,o,a／form=味）有機酸の仲間 → 乳酸菌。同じく v2="ua" で acid/nyusan と束なる
+  "リンゴ酸":{y:"りんごさん",r:"ringosan"},"アミノ酸":{y:"あみのさん",r:"ringosan"},
+  // karakuchi（末尾 a,u,i）辛口系 → 杜氏の新バケット
+  "辛口":{y:"からくち",r:"karakuchi"},"淡麗辛口":{y:"たんれいからくち",r:"karakuchi"},"甘口":{y:"あまくち",r:"karakuchi"},"旨口":{y:"うまくち",r:"karakuchi"},
+  // kanban（末尾 i,a,a）蔵の看板 → 杜氏の新バケット
+  "銘柄":{y:"めいがら",r:"kanban"},"杉玉":{y:"すぎだま",r:"kanban"},
+  // nobiyaka（末尾 i,a,a／form=様子）酒質の形容 → 杜氏。kanban(物)と同母音・別formで同居
+  "のびやか":{y:"のびやか",r:"nobiyaka"},"きらびやか":{y:"きらびやか",r:"nobiyaka"},
+  // nameraka（末尾 e,a,a／form=様子）口当たりの形容 → 杜氏。soft韻 iaa で nobiyaka/kanban と近似で踏み合う（響き韻）
+  "なめらか":{y:"なめらか",r:"nameraka"},
+  // moromi（末尾 o,o,i）生酛・酒母・仕込み → 乳酸菌の新バケット
+  "醪":{y:"もろみ",r:"moromi"},"山卸し":{y:"やまおろし",r:"moromi"},"踊り":{y:"おどり",r:"moromi"},"床もみ":{y:"とこもみ",r:"moromi"},
+  // zukuri（末尾 u,u,i／form=工程）〜造り一族 → 乳酸菌。**moromi(ooi)と soft韻 uui が完全一致**＝同一バケットで深く踏み合う
+  "生酛造り":{y:"きもとづくり",r:"zukuri"},"寒造り":{y:"かんづくり",r:"zukuri"},"手造り":{y:"てづくり",r:"zukuri"},"酒造り":{y:"さけづくり",r:"zukuri"},"山廃造り":{y:"やまはいづくり",r:"zukuri"},"木桶造り":{y:"きおけづくり",r:"zukuri"},
+  // hokori（末尾 o,o,i／form=心意気）誇り×驕り → 乳酸菌。soft韻 uui で醪/〜造りと同居（縁の下の誇り）
+  "誇り":{y:"ほこり",r:"hokori"},"驕り":{y:"おごり",r:"hokori"},
+  // sakerui（末尾 i,a,e）蔵の酒・振る舞い → 杜氏の新バケット
+  "地酒":{y:"じざけ",r:"sakerui"},"にごり酒":{y:"にごりざけ",r:"sakerui"},"おり酒":{y:"おりざけ",r:"sakerui"},"隠し酒":{y:"かくしざけ",r:"sakerui"},"搾りたて":{y:"しぼりたて",r:"sakerui"},
+  // shikomi（末尾 i,o,i）酒造工程 → 杜氏の新バケット
+  "搾り":{y:"しぼり",r:"shikomi"},"仕込み":{y:"しこみ",r:"shikomi"},"三段仕込み":{y:"さんだんじこみ",r:"shikomi"},"濁り":{y:"にごり",r:"shikomi"},"二段仕込み":{y:"にだんじこみ",r:"shikomi"},"木桶仕込み":{y:"きおけじこみ",r:"shikomi"},"火落ち":{y:"ひおち",r:"shikomi"},"原料処理":{y:"げんりょうしょり",r:"shikomi"},
+  // shinshu（末尾 i,i,u）蔵の酒と水 → 酒米の新バケット
+  "新酒":{y:"しんしゅ",r:"shinshu"},"銘酒":{y:"めいしゅ",r:"shinshu"},"仕込み水":{y:"しこみみず",r:"shinshu"},"割水":{y:"わりみず",r:"shinshu"},"清酒":{y:"せいしゅ",r:"shinshu"},"純米酒":{y:"じゅんまいしゅ",r:"shinshu"},"冷酒":{y:"れいしゅ",r:"shinshu"},"出品酒":{y:"しゅっぴんしゅ",r:"shinshu"},"製成酒":{y:"せいせいしゅ",r:"shinshu"},"スピリッツ":{y:"すぴりっつ",r:"shinshu"},"美酒":{y:"びしゅ",r:"shinshu"},
+  // genshu（末尾 e,i,u／form=産酒）搾ったままの酒 → 酒米。soft韻 iiu で shinshu と近似で踏み合う（響き韻）
+  "原酒":{y:"げんしゅ",r:"genshu"},"生原酒":{y:"なまげんしゅ",r:"genshu"},"無濾過原酒":{y:"むろかげんしゅ",r:"genshu"},
+  // hakkou（末尾 a,o,u）発酵 → 酵母・杜氏の新バケット
+  "発酵":{y:"はっこう",r:"hakkou"},"並行複発酵":{y:"へいこうふくはっこう",r:"hakkou"},"乾燥":{y:"かんそう",r:"hakkou"},"乳酸発酵":{y:"にゅうさんはっこう",r:"hakkou"},
+  // mill 追加（末尾 i,a,i）好適米 → 既存 mill 役割へ（麹菌・酒米）
+  "好適米":{y:"こうてきまい",r:"mill"},"酒造好適米":{y:"しゅぞうこうてきまい",r:"mill"},"麹米":{y:"こうじまい",r:"mill"},"低温精米":{y:"ていおんせいまい",r:"mill"},"コシヒカリ":{y:"こしひかり",r:"mill"},
+  // kakemai（末尾 e,a,i）掛け米/洗米 → 麹菌・酒米の新バケット
+  "掛け米":{y:"かけまい",r:"kakemai"},"洗米":{y:"せんまい",r:"kakemai"},"玄米":{y:"げんまい",r:"kakemai"},
+};
+
+// ---- ② オート・バケット化：役割→語リスト, 役割→末尾3母音シグネチャ（自動計算）----
+const yomiOf = w => VOCAB[w] ? VOCAB[w].y : w;
+const sig3 = w => vowels(yomiOf(w)).slice(-3);
+const ROLE_WORDS = {}, ROLE_SIG = {};
+for(const [w,{r}] of Object.entries(VOCAB)) (ROLE_WORDS[r]=ROLE_WORDS[r]||[]).push(w);
+for(const r in ROLE_WORDS) ROLE_SIG[r] = sig3(ROLE_WORDS[r][0]);   // 役割内は同一母音（辞書設計で保証）
+
+// ---- ②' 響き韻（ソフト韻）：近似母音クラスでバケットを束ねる ----
+//   気持ちよさのロジック: (1)最終母音は完全一致＝行末の響きが韻の錨
+//                         (2)手前の母音は音声学的に近いペア i≈e(前舌)/u≈o(後舌) を同クラス扱い
+//   例: 精米(iai)×玄米(eai)、麹(oui)×醪(ooi) は完全一致でなくても踏めて聞こえる
+const _NEAR={a:"a",i:"i",e:"i",u:"u",o:"u"};
+const softKey = s => s ? s.slice(0,-1).split("").map(c=>_NEAR[c]||c).join("")+s.slice(-1) : s;
+const ROLE_SOFT = {}; for(const r in ROLE_SIG) ROLE_SOFT[r]=softKey(ROLE_SIG[r]);
+// ---- ②'' グラデーション韻：末尾2母音キー（緩い韻の器）。3母音で痩せたバケットを2母音でまとめて太らせる ----
+const ROLE_V2 = {}; for(const r in ROLE_SOFT) ROLE_V2[r]=ROLE_SOFT[r].slice(-2);
+
+// ---- ③ キャラクター：使う役割＋文テンプレ（フレーム）。b や母音キーは持たず、役割から自動導出 ----
+//   フレーム：{p:位置, ra:スロットaの役割, rb:スロットbの役割(省略可＝単一韻語), f:文型}
+const FIGHTERS = {
+  koji:{ name:"麹菌", emoji:"🌾", desc:"糖化の設計者。静かなる国菌。", wordRhyme:true,
+    roles:["koji","person","mill","bitter","spirit","fruit","aroma","umami","junmai","hakumai","komeu","kojikin","kakemai","touka","kouka"], frames:[
+      {p:"mid",ra:"kouka",f:`理屈じゃないぜ 見りゃわかる／数字に出るのが この{a}`},
+      // 糖化×強化（oua・工程）─ 麹菌の看板工程バケット。※2語roleなので全フレーム単一スロット（5枠目=同語3回の罠回避）
+      {p:"head",ra:"touka",f:`甘みの采配 俺が振る／蔵を動かす この{a}`},
+      {p:"mid", ra:"touka",f:`隙は見せない 国菌の意地／芯まで進める 我が{a}`},
+      {p:"end", ra:"touka",f:`これぞ国菌の 腕の見せ所／デンプン解いて 極める{a}`},
+      {p:"multi",ra:"touka",f:`甘み引き出す 職人技／蔵で仕掛ける この{a}`},
+      // Claude教師コーパス採掘フレーム（person×koji）
+      {p:"mid", ra:"person",rb:"koji",f:`{a}を名乗るなら 見せてみろ／米を解くのは 俺の{b}`},
+      // 3語韻（3スロット・ソリッド）─ 両句末＋中間で計3語が踏む見せ場
+      {p:"end",ra:"koji",rb:"koji",rc:"koji",f:`蔵に舞うは {a}／束ねて動かす {b} と {c}`},
+      {p:"multi",ra:"mill",rb:"kakemai",rc:"mill",f:`蒸して溶かすは {a}／菌糸が這うは {b} と {c}`},   // iai(12語)の3語韻
+      {p:"multi",ra:"person",rb:"koji",rc:"koji",f:`{a}が育てる {b}／蔵に放つは 我が{c}`},
+      // ソリッド（両句末で踏み合う）─ oui を4位置そろえて全行ソリッド化
+      {p:"head",ra:"person",rb:"koji",f:`采配ふるうは 蔵の{a}／糖化を担う 我が{b}`},
+      {p:"mid", ra:"koji",rb:"koji",f:`蔵を染めるは この{a}／芯まで届く 我が{b}`},
+      {p:"end", ra:"koji",rb:"person",f:`糖化まかせろ この{a}／すべて束ねる 蔵の{b}`},
+      {p:"multi",ra:"koji",rb:"koji",f:`舞い上がるは この{a}／束ねて動かす 我が{b}`},
+      {p:"end", ra:"aroma",rb:"fruit",f:`立ちのぼるは 甘き{a}／熟れて香る 白き{b}`},
+      {p:"multi",ra:"mill",rb:"bitter",f:`削って磨いた {a}／雑味を抑えた {b}`},
+      // 語尾を揃える（行末が韻語）─ 弱バケット uai/uii/eai を行末で踏む
+      {p:"head",ra:"komeu",f:`菌糸を這わす 蒸した米／削って磨いた この{a}`},
+      {p:"mid", ra:"umami",f:`削られた米 溶かしてく／糖化が生むは 深き{a}`},
+      {p:"end", ra:"junmai",f:`これぞ製麹 底力／蒸米溶かして 醸す{a}`},
+      {p:"multi",ra:"hakumai",f:`芯まで這わす 白き菌糸／削って磨いた この{a}`},
+      {p:"head",ra:"kojikin",f:`蔵に放って 糖化する／国菌の名は 我が{a}`},
+      {p:"mid", ra:"kojikin",f:`白き菌糸を 這わすのは／製麹極めた この{a}`},
+      {p:"end", ra:"kojikin",f:`糖化の頂 極めるぜ／蔵を統べるは この{a}`},
+      {p:"mid", ra:"kakemai",f:`糖化まかせろ 隙見せねぇ／蒸して溶かした この{a}`},
+      {p:"end", ra:"kakemai",f:`製麹こそが 品質決める／芯まで攻める 蒸れた{a}`},
+      {p:"multi",ra:"kakemai",f:`菌糸を伸ばす 蒸れた米／削って磨いた この{a}`},
+      {p:"head",ra:"kakemai",f:`蒸した{a}に 菌糸を這わす／糖化まかせろ 隙は見せねぇ`},
+      {p:"mid", ra:"kakemai",f:`その{a} 芯まで攻める／製麹こそが 品質決める`},
+      {p:"end", ra:"kakemai",f:`菌糸を伸ばすは 蒸れた{a}／糖化の頂 極めるぜ`},
+      {p:"multi",ra:"kakemai",f:`{a}を溶かして 旨味を出す／製麹こそが 品質決める`},
+      {p:"head",ra:"kojikin",rb:"kojikin",f:`{a}に{b} 蔵に放って／糖化の采配 隙は見せねぇ`},
+      {p:"mid", ra:"kojikin",rb:"kojikin",f:`{a}も{b}も 俺の眷属／製麹こそが 品質決める`},
+      {p:"end", ra:"kojikin",f:`国菌の名は 我が{a}／糖化の頂 極めるぜ`},
+      {p:"multi",ra:"kojikin",f:`{a}が這わす 白き菌糸／製麹こそが 品質決める`},
+      {p:"head",ra:"komeu",f:`{a}を蒸して 菌糸を這わす／糖化まかせろ 隙は見せねぇ`},
+      {p:"mid", ra:"komeu",f:`削った{a} 芯まで攻める／製麹こそが 品質決める`},
+      {p:"head",ra:"umami",f:`糖化が生むは 深き{a}／米の甘みを 引き出すぜ`},
+      {p:"mid", ra:"umami",f:`その{a} 麹の仕事／削られた米 溶かしてく`},
+      {p:"end", ra:"junmai",f:`蒸米溶かして 醸す{a}／これぞ製麹 底力`},
+      {p:"multi",ra:"junmai",rb:"umami",f:`{a}に宿る 深き{b}／麹あってこそ 酒になる`},
+      {p:"head",ra:"hakumai",f:`削って磨いた この{a}／菌糸を芯まで 這わすんだ`},
+      {p:"mid", ra:"hakumai",f:`蒸した{a}に 菌糸を伸ばす／糖化まかせろ 隙は見せねぇ`},
+      {p:"multi",ra:"hakumai",rb:"umami",f:`{a}に宿す 深き{b}／麹あってこそ 酒になる`},
+      {p:"head",ra:"koji",rb:"koji",f:`{a}に{b} 蔵に舞わせ／糖化の采配 隙は見せねぇ`},
+      {p:"mid", ra:"koji",rb:"koji",f:`研ぎ澄ました{a} 極めた{b}／蔵の奥から 攻め続ける`},
+      {p:"multi",ra:"koji",rb:"koji",f:`{a}も{b}も 俺が束ねる／製麹こそが 品質決める`},
+      {p:"head",ra:"person",rb:"koji",f:`{a}が采配 蔵を仕切る／育て上げるは 我が{b}`},
+      {p:"end", ra:"person",rb:"koji",f:`糖化の主役は 育てた{b}／それを束ねる 蔵の{a}`},
+      {p:"end", ra:"person",rb:"person",f:`蔵に号令 かける{a}／誰もが認める 我が{b}`},
+      {p:"end", ra:"koji",rb:"koji",f:`蔵を染めるは この{a}／芯まで届くは 我が{b}`},
+      {p:"mid", ra:"koji",rb:"koji",f:`比べてみろよ {a}と{b}／製麹の格が まるで違う`},
+      {p:"multi",ra:"person",rb:"koji",f:`{a}が指させ 舞う{b}／製麹こそが 品質決める`},
+      {p:"head",ra:"mill",rb:"spirit",f:`{a}削るは 職人の{b}／雑味を落として 芯を残す`},
+      {p:"end", ra:"mill",rb:"bitter",f:`磨き抜かれて 生きる{a}／雑味残さぬ 抑えた{b}`},
+      {p:"mid", ra:"mill",rb:"mill",f:`{a}に{b} 削り抜く／芯まで澄んで 一級品`},
+      {p:"multi",ra:"mill",rb:"spirit",f:`{a}に込める 職人の{b}／製麹こそが 品質決める`},
+      {p:"end", ra:"bitter",rb:"spirit",f:`最後に抑える この{a}／裏で支える 俺の{b}`},
+      {p:"mid", ra:"bitter",rb:"spirit",f:`効かせた{a} 込めた{b}／芯まで通して 隙は見せねぇ`},
+      {p:"end", ra:"mill",rb:"mill",f:`丁寧に磨く この{a}／さばけ極めた 我が{b}`},
+      {p:"head",ra:"mill",rb:"bitter",f:`{a}を磨けば 締まる{b}／雑味を落として 芯を残す`},
+      {p:"multi",ra:"bitter",rb:"spirit",f:`{a}に{b} 全部乗せ／製麹こそが 品質決める`},
+      {p:"mid", ra:"mill",rb:"spirit",f:`研いだ{a} 込めた{b}／蔵の奥から 攻め続ける`},
+      {p:"head",ra:"aroma",rb:"fruit",f:`{a}立ち上り 甘き{b}／糖化が生むは 芳しき香`},
+      {p:"end", ra:"aroma",rb:"fruit",f:`蒸米溶かして 生む{a}／鼻をくすぐる 熟れた{b}`},
+      {p:"mid", ra:"aroma",rb:"fruit",f:`その{a} 香る{b}／糖化の設計 俺が描く`},
+      {p:"multi",ra:"aroma",rb:"aroma",f:`{a}に{b} 立ちのぼる／糖化の土台 これぞ底力`},
+      {p:"multi",ra:"fruit",rb:"fruit",f:`{a}に{b} 香り重ね／甘き誘惑 客を酔わす`},
+    ]},
+  yeast:{ name:"清酒酵母", emoji:"🫧", desc:"アルコールのスター。香りの申し子。", wordRhyme:true,
+    roles:["fruit","aroma","type","gin","degree","koubo","hakkou","hanayaka","awa","toudo","shuyaku","katsuyaku","star","sugata","umasa"], frames:[
+      // Claude教師コーパス第3弾（糖度・濃度・速度／主役・活躍／スター・姿・うまさ）
+      {p:"head",ra:"toudo",f:`発酵任せろ 俺の領分／自在に操る この{a}`},
+      {p:"mid", ra:"toudo",f:`香りだけじゃない 実力派／数字で語るぜ この{a}`},
+      {p:"end", ra:"toudo",f:`醪を駆けるぜ 俺のペース／食って仕上げる この{a}`},
+      {p:"head",ra:"shuyaku",f:`蔵でもグラスでも ど真ん中／譲る気はない この{a}`},
+      {p:"mid", ra:"katsuyaku",f:`香り撒き散らし 場を沸かす／見せてやるぜ 俺の{a}`},
+      {p:"end", ra:"shuyaku",f:`最後にさらうは 俺の役／泡の向こうで 輝く{a}`},
+      {p:"multi",ra:"katsuyaku",f:`泡立つ醪は 独壇場／止まらないのが 俺の{a}`},
+      {p:"head",ra:"star",f:`派手に咲くのが 俺の流儀／蔵の看板 この{a}`},
+      {p:"mid", ra:"sugata",f:`香りの後ろに 隠れない／グラスに映るは 華の{a}`},
+      {p:"end", ra:"umasa",f:`香りとキレの 二刀流／飲めばわかるさ この{a}`},
+      {p:"multi",ra:"star",f:`真打ち登場 場が沸くぜ／締めを飾るは この{a}`},
+      // 3語韻（3スロット・ソリッド）─ 酵母一族を3語で踏む見せ場
+      {p:"end",ra:"koubo",rb:"koubo",rc:"koubo",f:`もろみ沸かすは {a}／香りを操る {b} {c}`},
+      {p:"multi",ra:"type",rb:"type",rc:"type",f:`香りで攻める {a}／深く仕上げる {b} と {c}`},   // uiu(10語)の3語韻
+      {p:"head",ra:"awa",rb:"hanayaka",rc:"hanayaka",f:`もろみに立つは {a}／香りは {b} で {c}`},   // aaa(10語)の3語韻（泡=物×香味=様子）
+      // 発酵の泡（aaa・物）─ 高泡/玉泡/岩泡。hanayaka(様子)と同母音で同居し踏み合う
+      {p:"head",ra:"awa",f:`もろみを沸かせ 攻めまくる／タンクに立つは 我が{a}`},
+      {p:"mid", ra:"awa",f:`二億の同胞 湧き上がる／もろみに躍るは この{a}`},
+      {p:"end", ra:"awa",f:`香りの頂 俺が獲る／もろみが立てる この{a}`},
+      {p:"multi",ra:"awa",rb:"awa",f:`もろみに湧くは この{a}／攻めて盛り立つ 我が{b}`},
+      // 香味の形容（aaa）─ 華やか/爽やか/鮮やか/しなやか で踏む新バケット（行末で踏む）
+      {p:"head",ra:"hanayaka",f:`鼻をくすぐる 攻めの香り／グラスに咲くは {a}`},
+      {p:"mid", ra:"hanayaka",f:`二億の同胞 攻める舞台／立ちのぼる香り 実に{a}`},
+      {p:"end", ra:"hanayaka",f:`香りの頂 俺が獲る／極めた吟醸 実に{a}`},
+      {p:"end", ra:"hanayaka",f:`セレビシエ仕込み 誰も敵わねぇ／俺が生む香り どこまでも{a}`},
+      {p:"multi",ra:"hanayaka",rb:"hanayaka",f:`攻めの一手は {a}／引きの余韻は {b}`},
+      // ソリッド（両句末で踏み合う）─ uiu を4位置そろえて全行ソリッド化
+      {p:"head",ra:"type",rb:"type",f:`攻めて極める {a}／香り高める {b}`},
+      {p:"mid", ra:"type",rb:"type",f:`華やぎ攻める {a}／深く漂う {b}`},
+      {p:"end", ra:"type",rb:"type",f:`華やぎ極めた {a}／深く漂う {b}`},
+      {p:"multi",ra:"type",rb:"type",f:`次々仕掛ける {a}／濃く仕上げる {b}`},
+      {p:"head",ra:"aroma",rb:"fruit",f:`鼻を抜けるは {a}／甘く香る 熟れた{b}`},
+      {p:"end", ra:"gin",rb:"degree",f:`華やぎ極めた {a}／匂い立つは {b}`},
+      {p:"multi",ra:"koubo",rb:"koubo",f:`もろみ沸かすは {a}／香りを操る {b}`},
+      {p:"head",ra:"hakkou",f:`{a}を沸かせ 香り立てる／二億の同胞 攻める舞台`},
+      // 語尾を揃える（行末が韻語）─ 弱バケット aou を行末で踏む
+      {p:"mid", ra:"hakkou",f:`グラス開ければ 場が湧く／もろみ沸かせる この{a}`},
+      {p:"end", ra:"hakkou",f:`香りの頂 俺が獲る／攻めて極める この{a}`},
+      {p:"multi",ra:"hakkou",f:`誰も敵わねぇ セレビシエ／もろみ操る この{a}`},
+      {p:"mid", ra:"hakkou",f:`その{a} 俺の独壇場／グラス開ければ 場が湧く`},
+      {p:"end", ra:"hakkou",f:`もろみを沸かす この{a}／香りの頂 俺が獲る`},
+      {p:"multi",ra:"hakkou",f:`{a}の力で 攻めまくる／セレビシエ仕込み 誰も敵わねぇ`},
+      {p:"head",ra:"koubo",rb:"koubo",f:`セレビシエ仕込み 誰も敵わねぇ／{a}を操り 香り生む{b}`},
+      {p:"mid", ra:"koubo",rb:"koubo",f:`グラス開ければ 場が湧く／その{a} 攻めの{b}`},
+      {p:"end", ra:"koubo",rb:"koubo",f:`香りを決めるは 我が{a}／発酵極める この{b}`},
+      {p:"multi",ra:"koubo",rb:"koubo",f:`{a}に{b} 沸き立つもろみ／二億の同胞 攻める舞台`},
+      {p:"head",ra:"aroma",rb:"fruit",f:`{a}放てば 甘き{b}／鼻腔を抜けて 客を酔わす`},
+      {p:"end", ra:"aroma",rb:"fruit",f:`グラスに満ちる この{a}／立ちのぼるは 熟れた{b}`},
+      {p:"mid", ra:"aroma",rb:"fruit",f:`その{a} 香る{b}／薫りの高さで 場を攫う`},
+      {p:"multi",ra:"aroma",rb:"aroma",f:`{a}に{b} 立ちのぼる／セレビシエ仕込み 誰も敵わねぇ`},
+      {p:"multi",ra:"fruit",rb:"fruit",f:`{a}に{b} 香り重ね／甘き誘惑 客を酔わす`},
+      {p:"head",ra:"fruit",rb:"aroma",f:`甘き{a} 立ちのぼる{b}／グラスの中で 魅せる舞台`},
+      {p:"head",ra:"type",rb:"type",f:`{a}を極めて 攻める{b}／香りの高さで 頂を取る`},
+      {p:"mid", ra:"type",rb:"type",f:`その{a} 攻めの{b}／グラス開ければ 場が湧く`},
+      {p:"end", ra:"type",rb:"type",f:`華やぎ極めりゃ 生む{a}／深く漂う 濃き{b}`},
+      {p:"multi",ra:"type",rb:"type",f:`{a}に{b} 攻め立てて／セレビシエ仕込み 誰も敵わねぇ`},
+      {p:"head",ra:"gin",rb:"degree",f:`{a}の香り キレが{b}／鼻を掴んで 離しゃしねぇ`},
+      {p:"end", ra:"gin",rb:"degree",f:`華やぎ極める 我が{a}／立ち上る香り もはや{b}`},
+      {p:"mid", ra:"degree",rb:"degree",f:`匂い{a} キレも{b}／グラス開ければ 場が湧く`},
+      {p:"multi",ra:"gin",rb:"gin",f:`{a}に{b} 攻める毎日／香りの頂 俺が獲る`},
+      {p:"multi",ra:"degree",rb:"degree",f:`{a}に{b} 攻め続け／香りの頂 俺が獲る`},
+    ]},
+  toji:{ name:"杜氏", emoji:"👘", desc:"蔵を統べる総司令。経験と貫禄の頭領。", wordRhyme:true,
+    roles:["person","koji","gin","degree","type","vessel","karakuchi","hakkou","kanban","sakerui","shikomi","nobiyaka","nameraka","hiire","jukusei","shukumei","ikigomi","fuseki","muteki"], frames:[
+      // Claude教師コーパス第3弾（布石・無敵・優勢）
+      {p:"head",ra:"muteki",f:`五十年の勘 冴え渡る／蔵の采配 もはや{a}`},
+      {p:"mid", ra:"fuseki",f:`十年先まで 見えとるわ／儂が打つのは この{a}`},
+      {p:"end", ra:"muteki",f:`読み切った先に 死角なし／儂の蔵はな もはや{a}`},
+      // Claude教師コーパス第2弾（火入れ・櫂入れ／熟成・宿命・功績／意気込み）
+      {p:"head",ra:"hiire",f:`儂の手仕事 見せてやろう／蔵が締まるは この{a}`},
+      {p:"mid", ra:"hiire",f:`手を抜かぬのが 儂の流儀／仕上げに効くは 我が{a}`},
+      {p:"end", ra:"hiire",f:`経験がものを言う この道で／勝負を決めるは 儂の{a}`},
+      {p:"multi",ra:"hiire",f:`杜氏五十年 手の記憶／手間を惜しまぬ この{a}`},
+      {p:"head",ra:"shukumei",f:`蔵を背負って 五十年／積み上げてきた この{a}`},
+      {p:"mid", ra:"jukusei",f:`急かすな若いの 酒は待て／時が磨くは この{a}`},
+      {p:"end", ra:"jukusei",rb:"shukumei",f:`寝かせて花咲く {a}／蔵と歩むは 我が{b}`},
+      {p:"multi",ra:"shukumei",f:`代々受け継ぐ 蔵の意地／儂が背負うは この{a}`},
+      {p:"mid", ra:"ikigomi",f:`若いもんにも 負けられん／込めて仕込むは この{a}`},
+      {p:"end", ra:"ikigomi",f:`蔵の一年 始まるぞ／儂が込めるは この{a}`},
+      // Claude教師コーパス採掘フレーム（儂の口上・person×koji）
+      {p:"head",ra:"person",rb:"koji",f:`聞け 儂が束ねる 蔵の{a}／誇るべきは 我が{b}`},
+      // 3語韻（3スロット・ソリッド）─ 酒質を3語で踏む見せ場
+      {p:"end",ra:"type",rb:"type",rc:"type",f:`自在に操る {a}／狙って仕上げる {b} {c}`},
+      {p:"multi",ra:"person",rb:"koji",rc:"vessel",f:`{a}が束ねる {b}／酒を満たすは {c}`},   // uui(25語・最大バケット)の3語韻
+      // 口当たりの形容（eaa・様子）─ なめらか。soft韻 iaa で nobiyaka/kanban と近似で踏み合う（響き韻）
+      {p:"head",ra:"nameraka",f:`蔵の一年 磨き込む／仕上がる口当たり 実に{a}`},
+      {p:"end", ra:"nameraka",f:`温度も日数も 読み切って／喉を通るは どこまでも{a}`},
+      {p:"multi",ra:"kanban",rb:"nameraka",f:`軒に掲げる 我が{a}／口当たりは 実に{b}`},
+      // 酒質の形容（iaa・様子）─ のびやか/きらびやか。kanban(物)と同母音で同居し踏み合う
+      {p:"head",ra:"nobiyaka",f:`蔵の一年 詰め込んだ／仕上がる酒質 実に{a}`},
+      {p:"mid", ra:"nobiyaka",f:`温度も日数も 読み切って／狙った味わい どこまでも{a}`},
+      {p:"end", ra:"nobiyaka",f:`寸分違わず 決めてやる／出来た酒質 なんとも{a}`},
+      {p:"multi",ra:"kanban",rb:"nobiyaka",f:`軒に掲げる 我が{a}／仕上がりゃ酒は 実に{b}`},
+      // 酒造工程（ioi）─ 搾り/仕込み/三段仕込み/濁り で踏む新バケット（行末で踏む）
+      {p:"head",ra:"shikomi",f:`蔵の一年 詰め込むぜ／すべてを懸けた 俺の{a}`},
+      {p:"mid", ra:"shikomi",f:`温度も日数も 読み切って／狙い違わず 決める{a}`},
+      {p:"end", ra:"shikomi",f:`蔵の秩序は 俺が敷く／一切妥協せぬ この{a}`},
+      {p:"end", ra:"shikomi",f:`米と麹を 操って／寸分違わぬ 俺の{a}`},
+      {p:"multi",ra:"shikomi",rb:"shikomi",f:`任せておけよ この{a}／全部見切った 我が{b}`},
+      // 蔵の酒・振る舞い（iae）─ 地酒/にごり酒/おり酒/隠し酒で踏む新バケット（行末で踏む）
+      {p:"head",ra:"sakerui",f:`蔵の一年 詰め込んだ／飲んでみやがれ 我が{a}`},
+      {p:"mid", ra:"sakerui",f:`酌み交わすのが 蔵の粋／今宵振る舞う この{a}`},
+      {p:"end", ra:"sakerui",f:`全国轟く 我が名前／杜氏が誇る この{a}`},
+      {p:"end", ra:"sakerui",f:`一年かけて 醸したぜ／飲んで確かめろ この{a}`},
+      {p:"multi",ra:"sakerui",rb:"sakerui",f:`ずらり並べた この{a}／蔵が誇るは 我が{b}`},
+      // 蔵の看板（iaa）─ 銘柄・杉玉で踏む新バケット
+      {p:"end", ra:"kanban",f:`蔵の誇りを 背負ってる／軒に掲げる 我が{a}`},
+      {p:"end", ra:"kanban",f:`蔵の格なら 負けやせん／全国轟く この{a}`},
+      {p:"head",ra:"kanban",f:`{a}掲げりゃ 蔵が締まる／杜氏の意地が 酒に出る`},
+      {p:"mid", ra:"kanban",f:`その{a} 蔵の看板／一年通して 味を守る`},
+      {p:"multi",ra:"kanban",f:`{a}を背負って 立つ蔵元／杜氏の技を 世に示す`},
+      // ソリッド（両句末で踏み合う）─ oui を4位置そろえて全行ソリッド化
+      {p:"head",ra:"person",rb:"koji",f:`采配ふるうは 蔵の{a}／糖化を担う 我が{b}`},
+      {p:"mid", ra:"koji",rb:"koji",f:`蔵を染めるは この{a}／芯まで届く 我が{b}`},
+      {p:"end", ra:"person",rb:"vessel",f:`采配きめるは 蔵の{a}／酒を満たす この{b}`},
+      {p:"multi",ra:"person",rb:"person",f:`蔵を仕切る {a}／束ねて率いる {b}`},
+      {p:"mid", ra:"type",rb:"type",f:`自在に操る {a}／狙って仕上げる {b}`},
+      {p:"end", ra:"gin",rb:"degree",f:`三段で生む {a}／完成度は もはや{b}`},
+      {p:"head",ra:"karakuchi",f:`狙った{a} 寸分違わず／温度管理は 俺の技`},
+      // 語尾を揃える（行末が韻語）─ 弱バケット aui/aou を行末で踏む
+      {p:"mid", ra:"karakuchi",f:`酒質は 俺の思うまま／攻めて削り出す この{a}`},
+      {p:"end", ra:"karakuchi",f:`蔵の一年 詰めてやる／狙い違わず 決める{a}`},
+      {p:"multi",ra:"karakuchi",f:`一発で出す 狙った酒／振り切るは この{a}`},
+      {p:"head",ra:"hakkou",f:`蔵を回すは 俺の采配／自在に操る この{a}`},
+      {p:"mid", ra:"hakkou",f:`温度管理は 俺の技／狙って仕切る この{a}`},
+      {p:"end", ra:"hakkou",f:`蔵の頂 俺が獲る／寸分違わず 決める{a}`},
+      {p:"mid", ra:"karakuchi",f:`その{a} 攻めの設計／酒質は 俺の思うまま`},
+      {p:"end", ra:"karakuchi",f:`削り極めて 生む{a}／蔵の一年 詰めてやる`},
+      {p:"multi",ra:"karakuchi",f:`{a}に振り切る この一本／狙った酒質 一発で出す`},
+      {p:"head",ra:"hakkou",f:`{a}を操り 蔵を回す／狙った酒質 一発で出す`},
+      {p:"mid", ra:"hakkou",f:`その{a} 俺の采配／温度管理は 俺の技`},
+      {p:"end", ra:"hakkou",f:`寸分違わず 決める{a}／蔵の一年 詰めてやる`},
+      {p:"multi",ra:"hakkou",f:`{a}を仕切る この頭／蔵の頂 俺が獲る`},
+      {p:"head",ra:"person",rb:"vessel",f:`{a}が満たす 蔵の{b}／今宵の一献 振る舞うぜ`},
+      {p:"mid", ra:"vessel",rb:"vessel",f:`{a}に{b} 酒を湛えて／飲みねぇ今宵は 無礼講`},
+      {p:"end", ra:"person",rb:"vessel",f:`酒を注ぐは 蔵の{a}／受けて飲み干せ この{b}`},
+      {p:"multi",ra:"vessel",rb:"vessel",f:`{a}に{b} ずらり並べて／蔵の一年 今 振る舞う`},
+      {p:"head",ra:"person",rb:"koji",f:`{a}が采配 蔵を仕切る／育て上げるは 我が{b}`},
+      {p:"end", ra:"person",rb:"koji",f:`温度を決めるは この{a}／芯まで届くは 蔵の{b}`},
+      {p:"mid", ra:"person",rb:"person",f:`その{a} 蔵の{b}／若い蔵人 束ねてく`},
+      {p:"multi",ra:"person",rb:"koji",f:`{a}が指させ 舞う{b}／狙った酒質 一発で出す`},
+      {p:"head",ra:"person",rb:"person",f:`{a}が先頭 続くは{b}／蔵の秩序は 俺が決める`},
+      {p:"end", ra:"koji",rb:"koji",f:`蔵を染めるは この{a}／束ねて動かす 我が{b}`},
+      {p:"mid", ra:"koji",rb:"koji",f:`比べてみろよ {a}と{b}／采配ひとつで 蔵が動く`},
+      {p:"head",ra:"gin",rb:"degree",f:`{a}造りは もはや{b}／狙った香り 寸分違わず`},
+      {p:"end", ra:"gin",rb:"degree",f:`三段仕込みで 生む{a}／その完成度 もはや{b}`},
+      {p:"mid", ra:"degree",rb:"degree",f:`精度は{a} キレも{b}／温度管理は 俺の技`},
+      {p:"multi",ra:"gin",rb:"gin",f:`{a}に{b} 毎年通す／狙った酒質 一発で出す`},
+      {p:"head",ra:"type",rb:"type",f:`{a}も{b}も 俺の設計／狙った酒質 自在に操る`},
+      {p:"mid", ra:"type",rb:"type",f:`その{a} 攻めの{b}／酒質設計 俺の頭`},
+      {p:"end", ra:"type",rb:"type",f:`濃く深く攻めりゃ 生む{a}／熟成任せりゃ 化ける{b}`},
+      {p:"multi",ra:"type",rb:"type",f:`{a}に{b} 操る俺／蔵の頂 俺が獲る`},
+    ]},
+  lactic:{ name:"乳酸菌", emoji:"🦠", desc:"生酛の守護神。縁の下の力持ち。", wordRhyme:true,
+    roles:["type","bug","umami","junmai","pear","shukuhai","yamahai","sweet","banzai","moto","shubo","acid","moromi","zukuri","nyusan","sousan","ringosan","hokori","teppeki","utase","takuwae"], frames:[
+      // Claude教師コーパス第2弾（鉄壁・徹底・天性・天命／打瀬・蓄え・言い伝え）
+      {p:"head",ra:"teppeki",rb:"teppeki",f:`酸で築くは この{a}／揺るがぬ守りは 我が{b}`},
+      {p:"mid", ra:"teppeki",f:`派手さはいらん 蔵のため／静かに貫く この{a}`},
+      {p:"end", ra:"teppeki",rb:"teppeki",f:`生酛が磨く 我が{a}／守りにかけては この{b}`},
+      {p:"multi",ra:"teppeki",f:`縁の下から 利かす酸／雑菌通さぬ この{a}`},
+      {p:"head",ra:"takuwae",f:`それが生酛の 流儀ゆえ／静かに重ねる 我が{a}`},
+      {p:"mid", ra:"utase",f:`山卸し終えて 一呼吸／じっくり待つのが この{a}`},
+      {p:"end", ra:"takuwae",rb:"utase",f:`蔵に伝わる {a}／酸が深まる {b}`},
+      {p:"multi",ra:"takuwae",f:`慌てぬ仕事が 身上よ／効いてくるのは この{a}`},
+      // 誇り×驕り（ooi・心意気）─ soft韻uuiで醪/〜造りと同居。縁の下の誇りと相手の驕りの対比
+      {p:"head",ra:"hokori",rb:"zukuri",f:`静かに掲げる この{a}／酸で仕込むは 我が{b}`},
+      {p:"mid", ra:"hokori",f:`それが乳酸の 生き様よ／縁の下から 滲み出る{a}`},
+      {p:"multi",ra:"hokori",rb:"hokori",rc:"zukuri",f:`履き違えるなよ {a}と{b}／雑菌駆逐する 我が{c}`},
+      // 3語韻（3スロット・ソリッド）─ 酒質を3語で踏む見せ場
+      {p:"end",ra:"type",rb:"type",rc:"type",f:`生酛が生む {a}／時をかけ醸す {b} {c}`},
+      // 〜造り一族（uui・工程）─ moromi(ooi)と soft韻が一致するので同一バケットで踏み合う（乳酸菌の看板テーマ）
+      {p:"head",ra:"zukuri",f:`雑菌散らして 蔵を守る／古式ゆかしき この{a}`},
+      {p:"mid", ra:"zukuri",f:`酸で骨格 支えるぜ／時間をかけた 我が{a}`},
+      {p:"end", ra:"zukuri",f:`縁の下から 酒を守る／丹精込めた この{a}`},
+      {p:"multi",ra:"zukuri",rb:"zukuri",f:`{a}に{b} 受け継ぐ伝統／生酛の底力 深く残す`},
+      {p:"end", ra:"zukuri",rb:"moromi",f:`寒の仕込みで 練り上げる この{a}／蔵が湧き立つ 我が{b}`},
+      {p:"multi",ra:"moromi",rb:"zukuri",f:`{a}に宿るは この{b}／雑菌駆逐 陰の主役`},
+      {p:"head",ra:"zukuri",rb:"moromi",rc:"zukuri",f:`寒に仕込むは {a}／蔵が湧くのは {b} と {c}`},   // uui(10語)の3語韻＝乳酸菌の看板テーマ
+      // 乳酸そのもの（uua・味）＋ 有機酸の仲間（ioa・味）─ acid(aua)と v2="ua" で束なる
+      // ※1語roleなので位置ごとに均等配分（head/mid=乳酸, end/multi=総酸）＝4行で同語3回以上を出さない
+      {p:"head",ra:"nyusan",f:`雑菌散らして 蔵を守る／じわり効かせる この{a}`},
+      {p:"mid", ra:"nyusan",f:`その{a} 味の背骨／縁の下から 深み出す`},
+      {p:"end", ra:"sousan",f:`時をかけても 価値がある／じわり広がる 深き{a}`},
+      {p:"multi",ra:"sousan",f:`pH下げて 場を整え／骨格支える 深き{a}`},
+      {p:"head",ra:"ringosan",f:`生酛が育てる 味の厚み／舌に広がる この{a}`},
+      {p:"mid", ra:"ringosan",f:`その{a} 蔵の設計図／時をかけても 価値がある`},
+      {p:"end", ra:"ringosan",f:`雑菌散らして 場を整え／深みを生むは 深き{a}`},
+      {p:"multi",ra:"ringosan",f:`{a}を効かせて 味を締める／生酛の底力 深く残す`},
+      // 生酛・酒母・仕込み（ooi）─ 醪/山卸し/踊り/床もみ で踏む新バケット（行末で踏む）
+      {p:"head",ra:"moromi",f:`酸を利かせて 蔵を守る／じっくり育てる この{a}`},
+      {p:"mid", ra:"moromi",f:`雑菌散らして 場を整え／泡が沸き立つ 我が{a}`},
+      {p:"end", ra:"moromi",f:`寒の仕込みで 練り上げる／生酛が生きる この{a}`},
+      {p:"end", ra:"moromi",f:`縁の下から 酒を守る／静かに滾る この{a}`},
+      {p:"multi",ra:"moromi",rb:"moromi",f:`蔵が湧くは この{a}／生酛が育てる 我が{b}`},
+      // ソリッド（両句末で踏み合う）─ uiu を4位置そろえて全行ソリッド化（typeは6語）
+      {p:"head",ra:"type",rb:"type",f:`生酛が生む {a}／時をかけ醸す {b}`},
+      {p:"mid", ra:"type",rb:"type",f:`深く仕上げる {a}／攻めて極む {b}`},
+      {p:"end", ra:"type",rb:"type",f:`酸で支える {a}／深く仕上げる {b}`},
+      {p:"multi",ra:"type",rb:"type",f:`次々攻める {a}／深く残す {b}`},
+      {p:"head",ra:"acid",f:`{a}を効かせ 骨格締める／雑菌散らして 蔵を守る`},
+      // 語尾を揃える（行末が韻語）─ uai/aai を行末で踏む
+      {p:"head",ra:"umami",f:`雑菌散らして 蔵を守る／じわり広がる 深き{a}`},
+      {p:"mid", ra:"junmai",f:`pH下げて 場を整える／だから仕上がる 上等{a}`},
+      {p:"end", ra:"pear",f:`縁の下から 深み出す／甘く香るは 熟れた{a}`},
+      {p:"multi",ra:"bug",f:`生酛の底で 酸を効かせ／蔵を動かす この{a}`},
+      {p:"end", ra:"shukuhai",f:`仕上がる酒を 高く掲げ／飲み干す一杯 我が{a}`},
+      {p:"head",ra:"yamahai",f:`雑菌散らして 蔵を守る／丹精込めた この{a}`},
+      {p:"mid", ra:"sweet",f:`時間かけても 価値がある／じわり広がる 深き{a}`},
+      {p:"end", ra:"banzai",f:`生酛仕込みの 底力／仕上がる酒に 皆で{a}`},
+      {p:"multi",ra:"yamahai",f:`酵母の舞台 整えて／蔵を支える この{a}`},
+      {p:"mid", ra:"acid",f:`その{a} キレの源／縁の下から 深み出す`},
+      {p:"end", ra:"acid",f:`じわり広がる 深き{a}／それが乳酸の 生き様だ`},
+      {p:"multi",ra:"acid",f:`{a}が生むは 味の背骨／生酛の底力 深く残す`},
+      {p:"head",ra:"shubo",f:`{a}育てりゃ 酸が効く／雑菌散らして 蔵を守る`},
+      {p:"mid", ra:"shubo",f:`その{a} 乳酸の砦／時をかけても 価値がある`},
+      {p:"end", ra:"shubo",f:`丹精込めた この{a}／それが乳酸の 生き様だ`},
+      {p:"multi",ra:"shubo",f:`{a}に宿る 乳酸の伝統／生酛の底力 深く残す`},
+      {p:"head",ra:"type",rb:"type",f:`生酛が生むは 深き{a}／時をかけ醸す 我が{b}`},
+      {p:"mid", ra:"type",rb:"type",f:`その{a} 攻めの{b}／縁の下から 深み出す`},
+      {p:"end", ra:"type",rb:"type",f:`酸で骨格 支える{a}／深く仕上げる 極み{b}`},
+      {p:"multi",ra:"type",rb:"type",f:`{a}に{b} 攻め立てて／生酛の底力 深く残す`},
+      {p:"head",ra:"bug",f:`{a}が動けば 蔵が変わる／雑菌散らして 底を支える`},
+      {p:"end", ra:"umami",f:`縁の下から 押し出す{a}／それが乳酸の 生き様だ`},
+      {p:"head",ra:"umami",f:`じわり広がる 深き{a}／pH下げて 蔵を守る`},
+      {p:"mid", ra:"junmai",f:`狙うは{a} 生酛仕込み／時をかけても 価値がある`},
+      {p:"end", ra:"junmai",f:`だから仕上がる 上等{a}／縁の下から 酒を支え`},
+      {p:"multi",ra:"pear",f:`香り立つのは まるで{a}／生酛の底力 深く残す`},
+      {p:"mid", ra:"pear",f:`甘く香るは 熟れた{a}／陰の主役は この俺だ`},
+      {p:"multi",ra:"shukuhai",f:`仕上がる酒に みなで{a}／縁の下から 酒を支え`},
+      {p:"end", ra:"shukuhai",f:`飲み干す一杯 高く{a}／それが乳酸の 生き様だ`},
+      {p:"multi",ra:"bug",rb:"umami",f:`{a}が育む 深き{b}／雑菌駆逐 陰の主役`},
+      {p:"head",ra:"yamahai",f:`丹精込めた この{a}／雑菌散らして 蔵を守る`},
+      {p:"mid", ra:"yamahai",f:`酵母の舞台 整える{a}／時間かけても 価値がある`},
+      {p:"end", ra:"sweet",f:`じわり広がる 深き{a}／生酛仕込みの 底力`},
+      {p:"mid", ra:"banzai",f:`仕上がる酒に みなで{a}／生酛の底力 深く残す`},
+      {p:"multi",ra:"yamahai",rb:"sweet",f:`骨太の{a} 豊かな{b}／時間かけても 価値がある`},
+      {p:"head",ra:"sweet",rb:"banzai",f:`深き{a} 飲めば{b}／生酛仕込みの 底力`},
+      {p:"head",ra:"moto",f:`{a}仕込みで 酸を効かせ／雑菌散らして 蔵を守る`},
+      {p:"mid", ra:"moto",f:`その{a} 乳酸の魂／時をかけても 価値がある`},
+      {p:"end", ra:"moto",f:`古式ゆかしき この{a}／それが乳酸の 生き様だ`},
+      {p:"multi",ra:"moto",f:`{a}に宿る 受け継ぐ伝統／生酛の底力 深く残す`},
+    ]},
+  rice:{ name:"酒米", emoji:"🍚", desc:"すべての原点。心白を抱く王様。", wordRhyme:true,
+    roles:["mill","bitter","spirit","grain","sweet","banzai","umami","junmai","pear","shukuhai","variety","type","komeu","kakemai","shinshu","genshu","shinpaku","kihaku","dodai","butai","hinshu"], frames:[
+      // Claude教師コーパス第2弾（舞台・品種）※uai/iiuは大バケット＝ソリッド形必須
+      {p:"head",ra:"butai",rb:"dodai",f:`田から蔵まで 続く{a}／米が支える この{b}`},
+      {p:"end", ra:"dodai",rb:"butai",f:`磨き上げたる この{a}／俺が立つのは この{b}`},
+      {p:"head",ra:"hinshu",rb:"shinshu",f:`磨いて選んだ この{a}／蔵で花咲く 我が{b}`},
+      {p:"end", ra:"shinshu",rb:"hinshu",f:`搾って光る この{a}／血統名乗るは この{b}`},
+      // 心白×気迫（iau）─ 酒米の魂（物）と心意気の異form同居バケット
+      {p:"head",ra:"shinpaku",f:`胸の奥には この{a}／磨かれてなお 崩れない`},
+      {p:"mid", ra:"kihaku",f:`削りに耐える この{a}／原料あってこそ 酒になる`},
+      {p:"end", ra:"kihaku",f:`それが酒米の 生き様よ／磨きの果てに 宿る{a}`},
+      {p:"multi",ra:"shinpaku",rb:"kihaku",f:`磨き抜かれた 底力／{a}に宿る {b}`},
+      // 土台×素材（oai・物）─ soft韻uaiで旨味/純米系と束なる。酒米の原点語
+      {p:"head",ra:"dodai",rb:"dodai",f:`すべて支える この{a}／田から蔵まで 届く{b}`},
+      {p:"end", ra:"dodai",rb:"dodai",f:`始まりはここ 俺の{a}／すべてを支える 我が{b}`},
+      // 3語韻（3スロット・ソリッド）─ 酒質を3語で踏む見せ場（varietyは7語で3枠には小さく反復増→typeを使用）
+      {p:"end",ra:"type",rb:"type",rc:"type",f:`磨き抜いて 生む{a}／芯まで攻めて {b} {c}`},
+      {p:"multi",ra:"mill",rb:"mill",rc:"kakemai",f:`磨き抜かれた {a}／心白宿す {b} と {c}`},   // iai(12語)の3語韻
+      {p:"head",ra:"komeu",rb:"komeu",rc:"junmai",f:`蔵が数えるは {a}／礎を成すは {b} と {c}`},   // uai(10語)の3語韻
+      {p:"head",ra:"shinshu",rb:"genshu",rc:"shinshu",f:`蔵が誇るは {a}／搾って届ける {b} と {c}`},   // iiu(10語)の3語韻
+      // 搾ったままの酒（eiu・産酒）─ 原酒/生原酒。soft韻 iiu で shinshu と近似で踏み合う（響き韻）
+      {p:"head",ra:"genshu",f:`原料あってこそ 酒になる／搾ってそのまま この{a}`},
+      {p:"end", ra:"genshu",f:`削りの果てに 光る力／薄めず届ける この{a}`},
+      {p:"multi",ra:"shinshu",rb:"genshu",f:`蔵が抱えた この{a}／搾りたて届ける 我が{b}`},
+      // 蔵の酒と水（iiu）─ 新酒/銘酒/仕込み水 で踏む新バケット（行末で踏む・蔵視点で仕込み水も自然に）
+      {p:"head",ra:"shinshu",f:`原料あってこそ 酒になる／蔵が誇るは この{a}`},
+      {p:"mid", ra:"shinshu",f:`磨いた米が 土台を作る／蔵を潤す この{a}`},
+      {p:"end", ra:"shinshu",f:`削りの果てに 光る力／蔵の宝は この{a}`},
+      {p:"multi",ra:"shinshu",rb:"shinshu",f:`米が生み出す この{a}／蔵が抱えた 我が{b}`},
+      // ソリッド（両句末で踏み合う）─ 品種(iii)を4位置そろえて全行ソリッド化（6語）
+      {p:"head",ra:"variety",rb:"variety",f:`蔵が惚れ込む {a}／王座に君臨 {b}`},
+      {p:"mid", ra:"variety",rb:"variety",f:`名だたる系譜 {a}／血統を継ぐ {b}`},
+      {p:"end", ra:"variety",rb:"variety",f:`磨きの果ての {a}／芯まで澄んだ {b}`},
+      {p:"multi",ra:"variety",rb:"variety",f:`王者と呼ばれる {a}／頂に立つ {b}`},
+      {p:"head",ra:"kakemai",f:`蔵に運ばれ 蒸される{a}／芯の心白 崩れやしねぇ`},
+      // 語尾を揃える（行末が韻語）─ aai/uai を行末で踏む
+      {p:"head",ra:"grain",f:`磨き抜かれて 蔵へ向かう／田から旅する この{a}`},
+      {p:"mid", ra:"sweet",f:`心白抱いて どっしり構え／喉越し豊かな 深き{a}`},
+      {p:"end", ra:"banzai",f:`酒米あっての 良い酒だ／飲んだ皆が 叫ぶ{a}`},
+      {p:"multi",ra:"banzai",f:`原料あってこそ 酒になる／蔵に響くは 高き{a}`},
+      {p:"head",ra:"umami",f:`芯の心白 崩れやしねぇ／削りの果てに 宿る{a}`},
+      {p:"mid", ra:"junmai",f:`原料あってこそ 酒になる／その名を名乗る 上等{a}`},
+      {p:"end", ra:"pear",f:`磨き抜かれた 底力／甘く香るは まるで{a}`},
+      {p:"multi",ra:"shukuhai",f:`削りの果てに 光る力／蔵に響くは 高き{a}`},
+      {p:"mid", ra:"kakemai",f:`その{a} 磨きの果て／原料あってこそ 酒になる`},
+      {p:"end", ra:"kakemai",f:`もろみを支える この{a}／削りの果てに 光る力`},
+      {p:"multi",ra:"kakemai",f:`{a}が下地 蔵を満たす／磨き抜かれた 底力`},
+      {p:"head",ra:"komeu",f:`磨き抜かれた この{a}／芯の心白 崩れやしねぇ`},
+      {p:"mid", ra:"komeu",f:`削りの果ての {a}／原料あってこそ 酒になる`},
+      {p:"head",ra:"type",rb:"type",f:`磨いた米が 生む{a}／芯まで澄んで 極む{b}`},
+      {p:"mid", ra:"type",rb:"type",f:`その{a} 攻めの{b}／原料あってこそ 酒になる`},
+      {p:"end", ra:"type",rb:"type",f:`削り極めりゃ 生む{a}／熟成映えるは 深き{b}`},
+      {p:"multi",ra:"type",rb:"type",f:`{a}に{b} 支える米／磨き抜かれた 底力`},
+      {p:"head",ra:"mill",rb:"spirit",f:`{a}削られ それでも{b}／芯の心白 崩れやしねぇ`},
+      {p:"end", ra:"mill",rb:"bitter",f:`磨き抜かれて 生きる{a}／雑味残さぬ 抑えた{b}`},
+      {p:"mid", ra:"mill",rb:"mill",f:`{a}に{b} 削り抜く／芯まで澄んで 一級品`},
+      {p:"multi",ra:"mill",rb:"spirit",f:`{a}に込める 職人の{b}／良い酒の道は これで決まる`},
+      {p:"end", ra:"bitter",rb:"spirit",f:`最後に抑える この{a}／芯を支える 俺の{b}`},
+      {p:"head",ra:"mill",rb:"bitter",f:`{a}を磨けば 締まる{b}／雑味を落として 芯を残す`},
+      {p:"mid", ra:"bitter",rb:"spirit",f:`効かせた{a} 込めた{b}／芯まで通して 隙は見せねぇ`},
+      {p:"head",ra:"spirit",f:`削られてなお 燃える{a}／芯の心白 崩れやしねぇ`},
+      {p:"head",ra:"grain",f:`磨き抜かれた この{a}／心白抱いて どっしり構え`},
+      {p:"mid", ra:"grain",f:`田から蔵まで 旅する{a}／原料あってこそ 酒になる`},
+      {p:"multi",ra:"grain",f:`磨き抜かれた この{a}／削りの果てに 光る力`},
+      {p:"multi",ra:"sweet",f:`喉越し豊かな 深き{a}／原料あってこそ 酒になる`},
+      {p:"end", ra:"banzai",f:`飲んだ皆が 叫ぶ{a}／酒米あっての 良い酒だ`},
+      {p:"mid", ra:"banzai",f:`蔵に響くは 高き{a}／原料あってこそ 酒になる`},
+      {p:"head",ra:"grain",rb:"sweet",f:`{a}の中の 王者の{b}／磨き抜かれて 蔵へ向かう`},
+      {p:"end", ra:"grain",rb:"banzai",f:`田から蔵まで 旅する{a}／飲んだ皆が 叫ぶ{b}`},
+      {p:"head",ra:"umami",f:`削りの果てに 宿る{a}／芯の心白 崩れやしねぇ`},
+      {p:"mid", ra:"junmai",f:`その名を名乗る 上等{a}／削りの果てに 光る力`},
+      {p:"end", ra:"pear",f:`甘く香るは まるで{a}／原料あってこそ 酒になる`},
+      {p:"multi",ra:"umami",f:`磨きが生むは 深き{a}／磨き抜かれた 底力`},
+      {p:"multi",ra:"shukuhai",f:`蔵に響くは 高き{a}／原料あってこそ 酒になる`},
+      {p:"end", ra:"umami",rb:"pear",f:`芯の心白 生むは{a}／甘く香るは まるで{b}`},
+      {p:"head",ra:"junmai",rb:"umami",f:`{a}の名乗り 秘めた{b}／原料あってこそ 酒になる`},
+      {p:"head",ra:"variety",rb:"variety",f:`{a}に{b} 名だたる系譜／磨き抜かれて 蔵へ向かう`},
+      {p:"mid", ra:"variety",f:`その{a} 王者の風格／心白抱いて どっしり構え`},
+      {p:"end", ra:"variety",f:`田から蔵まで 名乗るは{a}／原料あってこそ 酒になる`},
+      {p:"multi",ra:"variety",rb:"variety",f:`{a}に{b} 血統誇り／磨き抜かれた 底力`},
+      {p:"mid", ra:"variety",rb:"variety",f:`比べてみろよ {a}と{b}／酒米の格が まるで違う`},
+    ]},
+};
+
+// ---- 香味特性別分類：締めの一献 ----
+const FLAVORS = [
+  "薫酒 ── 華やかフルーティー、吟醸香のタイプ",
+  "爽酒 ── 淡麗でキレのある軽快なタイプ",
+  "醇酒 ── コク深い、生酛系のフルボディ",
+  "熟酒 ── 熟成した複雑な余韻の古酒タイプ",
+  "無濾過生原酒 ── 搾りたての濃厚ジューシー",
+  "ひやおろし ── 夏を越して秋あがりの円熟",
+  "斗瓶囲いの雫酒 ── 袋から滴る一滴の贅",
+];
+
+// ---- リリック生成エンジン（単語シグネチャ方式）----
+// キャラが使えるフレームだけを抽出（役割保有・母音一致・語数）
+// ==== 語彙使用ガイド（API案用）: 属性表（工程段階／所有／格）を LLM への指示に変換する。ルール案と同じ考え方を言葉で渡す ====
+function usageGuide(aId,bId){
+  if(!USAGE_LOGIC || !Object.keys(VOCAB_ATTRS).length) return "";
+  const A = w => VOCAB_ATTRS[w]||{};
+  const own = id => { const mine=OWNER_OF[id]; return Object.keys(VOCAB).filter(w=>{const o=A(w).owner; return o && o!=="共通" && o.split("/").includes(mine);}); };
+  const byStage = ws => STAGE_ORDER.map(st=>[st, ws.filter(w=>A(w).stage===st)]).filter(([,l])=>l.length).map(([st,l])=>`${st}: ${l.slice(0,10).join("・")}`).join("／");
+  const common = Object.keys(VOCAB).filter(w=>{const o=A(w).owner; return !o || o==="共通";}).filter(w=>A(w).spec!=="韻合わせ").slice(0,24);
+  const proper = Object.keys(VOCAB).filter(w=>A(w).spec==="固有");
+  const block = id => { const f=FIGHTERS[id]; const ws=own(id); return `◆${f.name}の持ち語（工程順）: ${byStage(ws)}${ws.filter(w=>!A(w).stage||A(w).stage==="通年").length?"／通年: "+ws.filter(w=>!A(w).stage||A(w).stage==="通年").slice(0,8).join("・"):""}`; };
+  return `【語彙の使い方（厳守）】
+${block(aId)}
+${block(bId)}
+◆共通語（誰でも使える）: ${common.join("・")}
+◆固有名詞（品種・地名など）: ${proper.join("・")}。実在の蔵名・会社名は出さない。
+ルール: (1)自分の持ち語で誇り、相手の持ち語は相手をディスる行でだけ触れる (2)1バース4行は醸造工程の順（原料米→洗米蒸米→製麹→酒母→醪→上槽貯蔵→香味製品）を戻らずに進める (3)各バースの最終行は固有名詞か専門語をパンチラインの行末に置く (4)同じ固有名詞をバトル中に2度使わない (5)ここに無い醸造用語を使うときは実在するものだけ`;
+}
+// 生成されたバース（API案）を、ルール案と同じ3指標で採点する（コーパスに残して比較する用）
+function usageScore(verses){
+  if(!Object.keys(VOCAB_ATTRS).length || !Array.isArray(verses)) return null;
+  const A = w => VOCAB_ATTRS[w]||{}; const words=Object.keys(VOCAB).sort((a,b)=>b.length-a.length);
+  let mine=0,all=0,back=0,pairs=0,punch=0,n=0,properUsed={};
+  for(const v of verses){ const id=v.characterId, me=OWNER_OF[id]; const lines=(v.lines||[]).map(l=>String(l).replace(/<[^>]+>/g,"")); if(!lines.length) continue; n++;
+    let prev=-1;
+    lines.forEach((ln,li)=>{ const found=words.filter(w=>ln.includes(w)); let mx=-1;
+      found.forEach(w=>{ all++; const o=A(w).owner; if(o&&o!=="共通"&&o.split("/").includes(me)) mine++; const k=STAGE_ORDER.indexOf(A(w).stage); if(k>mx) mx=k; if(A(w).spec==="固有") properUsed[w]=(properUsed[w]||0)+1; });
+      if(mx>=0){ if(prev>=0){ pairs++; if(mx<prev) back++; } prev=mx; }
+      if(li===lines.length-1 && found.some(w=>["固有","専門"].includes(A(w).spec))) punch++;
+    });
+  }
+  const rep=Object.values(properUsed).filter(c=>c>1).length;
+  return {verses:n, ownRate:all?+(mine/all).toFixed(2):null, backRate:pairs?+(back/pairs).toFixed(2):null, punchRate:n?+(punch/n).toFixed(2):null, properRepeat:rep, knownWords:all};
+}
+// C案の採点ゲート：usageScore を1本の数に畳む（自語率＋パンチライン率＋(1−逆行率)−固有名詞再登場×0.25、満点3）。
+// 閾値未満なら再生成し、最良の試行を採用する。USAGE_LOGIC=false なら1回きり。
+// min はルール案の最弱キャラ（杜氏 1.40）を下回る値＝「ルール案並み」を最低線にする（1.5 だと杜氏が絡む戦は毎回3回叩いて不合格採用になる）
+const USAGE_GATE = { tries: 3, min: 1.3 };
+function usageGateValue(sc){
+  if(!sc || sc.ownRate==null || sc.punchRate==null) return null;
+  return +((sc.ownRate + sc.punchRate + (sc.backRate==null ? 1 : 1-sc.backRate) - 0.25*sc.properRepeat)).toFixed(2);
+}
+function usableFrames(me){
+  const rs = new Set(me.roles);
+  return me.frames.filter(fr=>{
+    if(!rs.has(fr.ra) || !ROLE_WORDS[fr.ra]) return false;
+    const extra=[fr.rb,fr.rc].filter(Boolean);              // {b}{c}（3スロット韻＝3語韻に対応）
+    for(const r of extra){
+      if(!rs.has(r) || !ROLE_WORDS[r]) return false;
+      if(ROLE_SOFT[r] !== ROLE_SOFT[fr.ra]) return false;   // 響き韻で全スロットが揃うこと（自動チェック）
+    }
+    // 同一役割が複数スロットに入る場合、重複回避のため語数が足りること
+    const need={}; [fr.ra,...extra].forEach(r=>need[r]=(need[r]||0)+1);
+    for(const r in need){ if(ROLE_WORDS[r].length < need[r]) return false; }
+    return true;
+  });
+}
+// キャラが生成できる響きバケット一覧（キャラ跨ぎ韻の共通探索に使用）
+function availableSigs(me){ return [...new Set(usableFrames(me).map(fr=>ROLE_SOFT[fr.ra]))]; }
+
+// 1バース生成。forcedKey を渡すと、その母音バケットで踏む（キャラ跨ぎ韻＝相手と同じ母音で返す）
+// maxLines（長さ「最短」は2）を渡すと、組んだ行の頭から maxLines 行だけ使う
+function buildVerse(me, rnd, forcedKey, echoWord, maxLines){
+  const rpk = fr => fr.ra+"|"+(fr.rb||"")+"|"+(fr.rc||"");
+  const usable = usableFrames(me);
+  const sigs = [...new Set(usable.map(fr=>ROLE_SOFT[fr.ra]))];
+  const key = (forcedKey && sigs.includes(forcedKey)) ? forcedKey : sigs[Math.floor(rnd()*sigs.length)];
+  // ---- グラデーション韻：基本は3母音の深い韻。時々2母音まで器を広げて語数を増やす（緩い韻） ----
+  //   痩せキャラ(酒米/清酒酵母)は3母音だと同韻語が9語前後 → 2母音に緩めると15〜23語に増え、反復減＆選択肢増。
+  //   forcedKey(キャラ跨ぎ)は3母音で踏み返すので広げない。広げて実際に語が増える時だけ確率的に緩める。
+  const v2 = key.slice(-2);
+  const tightPool = usable.filter(fr=>ROLE_SOFT[fr.ra]===key);
+  const widePool  = usable.filter(fr=>ROLE_V2[fr.ra]===v2);
+  const wide = !forcedKey && widePool.length>tightPool.length && rnd()<0.5;
+  const fam = wide ? v2 : key;
+  const inBucket = r => wide ? ROLE_V2[r]===v2 : ROLE_SOFT[r]===key;
+  const pool = wide ? widePool : tightPool;
+  // ソリッド行＝前半末尾も後半末尾も韻語（両句末で踏み合う＝一番しっかり決まる形）
+  const solid = fr => { const h=fr.f.split("／"); return h.length===2 && /\{[abc]\}$/.test(h[0].trim()) && /\{[abc]\}$/.test(h[1].trim()); };
+  // このバケットの語数（少ないと2韻語フレーム多用で語が被るため、ソリッド優先は語数の多いバケットのみ）
+  const bucketWords = me.roles.filter(inBucket).reduce((n,r)=>n+(ROLE_WORDS[r]?ROLE_WORDS[r].length:0),0);
+  const preferSolid = bucketWords>=6;
+  const byPos={}; pool.forEach(f=>{(byPos[f.p]=byPos[f.p]||[]).push(f);});
+  const order = shuffle(["head","mid","end","multi"],rnd);
+  const chosen=[]; const usedF=new Set();
+  const endRhyme = fr => /\{[abc]\}$/.test(fr.f.trim());    // 行(バー)が韻語で終わる＝語尾が韻でそろう
+  for(const p of order){
+    let cand=(byPos[p]||[]).filter(f=>!usedF.has(f));
+    const er=cand.filter(endRhyme);                         // ① 行末が韻語＝語尾を揃える行を優先（8.5割。残りは形を問わず＝眠るフレームも出す）
+    if(er.length && rnd()<0.85) cand=er;
+    const sol=cand.filter(solid);                           // ② さらに両句末で踏むソリッド行を優先（語数の多いバケットのみ・同じく8.5割）
+    if(preferSolid && sol.length && rnd()<0.85) cand=sol;
+    const used=new Set(chosen.map(rpk));
+    const fresh=cand.filter(f=>!used.has(rpk(f)));           // ③ 未使用の役割ペアを優先→語が分散
+    if(fresh.length) cand=fresh;
+    if(cand.length){ const fr=cand[Math.floor(rnd()*cand.length)]; chosen.push(fr); usedF.add(fr); }
+  }
+  const rest=shuffle(pool.filter(f=>!usedF.has(f)),rnd);
+  while(chosen.length<4 && rest.length) chosen.push(rest.pop());
+  while(chosen.length<4 && pool.length) chosen.push(pool[Math.floor(rnd()*pool.length)]);
+  // KREVA深化：このバケット内で「より長い末尾母音（5→4音）」でそろう最大グループを狙い、韻を深くする
+  //   ただし語数が少ないグループだと同語反復が増えるため、4語以上のグループのみ採用
+  const wl = [...new Set(me.roles.filter(inBucket).flatMap(r=>ROLE_WORDS[r]||[]))];
+  const groupsAt = N => { const g={}; wl.forEach(w=>{const v=vowels(yomiOf(w)); if(v.length>=N){const t=v.slice(-N);(g[t]=g[t]||[]).push(w);}}); return Object.values(g); };
+  let deepSet=null, hardDeep=false;
+  // 強優先する深グループ：5母音は4語以上、4母音は5語以上（少語だと同語反復が増えるため）。深い方(N=5→4)から採用
+  for(const N of [5,4]){ const min=(N===5)?4:5; const big=groupsAt(N).filter(a=>a.length>=min).sort((a,b)=>b.length-a.length)[0]; if(big){ deepSet=new Set(big); hardDeep=true; break; } }
+  // 無ければ 2語以上の最大グループ（同点内でのソフト優先用）
+  if(!deepSet){ for(const N of [5,4]){ const b=groupsAt(N).filter(a=>a.length>=2).sort((a,b)=>b.length-a.length)[0]; if(b){ deepSet=new Set(b); break; } } }
+  // hardDeep(4語以上の深グループ)なら強く優先＝バース全体を4母音以上で踏む(KREVA)。それ以外は反復を避け同点内で優先
+  const cnt={};
+  // 響きの質: 頭子音クラス（清濁は同類）。韻語同士の子音が近いほど「深く踏んだ」耳になる
+  const CONS={か:'K',き:'K',く:'K',け:'K',こ:'K',が:'K',ぎ:'K',ぐ:'K',げ:'K',ご:'K',さ:'S',し:'S',す:'S',せ:'S',そ:'S',ざ:'S',じ:'S',ず:'S',ぜ:'S',ぞ:'S',た:'T',ち:'T',つ:'T',て:'T',と:'T',だ:'T',ぢ:'T',づ:'T',で:'T',ど:'T',な:'N',に:'N',ぬ:'N',ね:'N',の:'N',は:'H',ひ:'H',ふ:'H',へ:'H',ほ:'H',ば:'H',び:'H',ぶ:'H',べ:'H',ぼ:'H',ぱ:'H',ぴ:'H',ぷ:'H',ぺ:'H',ぽ:'H',ま:'M',み:'M',む:'M',め:'M',も:'M',や:'Y',ゆ:'Y',よ:'Y',ら:'R',り:'R',る:'R',れ:'R',ろ:'R',わ:'W'};
+  const consTail = w => { const cs=[]; for(const ch of yomiOf(w)){ if(CONS[ch]) cs.push(CONS[ch]); else if('あいうえおんー'.includes(ch)) cs.push('_'); } return cs.slice(-3); };
+  const consSim = (a,b) => { const ca=consTail(a), cb=consTail(b); let s=0; for(let i=1;i<=Math.min(ca.length,cb.length);i++){ if(ca[ca.length-i]===cb[cb.length-i]) s++; } return s; };
+  const pickW = list => {
+    let base=list;
+    // 大グループは8割で強優先（多母音韻＝KREVA）。残り2割は全体から引く＝深グループの陰の語も息をする
+    if(hardDeep && rnd()<0.8){ const d=list.filter(w=>deepSet.has(w)); if(d.length) base=d; }
+    let mn=Infinity; base.forEach(w=>{const c=cnt[w]||0; if(c<mn)mn=c;});
+    let cd=base.filter(w=>(cnt[w]||0)===mn);                                        // 重複最小
+    if(deepSet && !hardDeep && rnd()<0.7){ const d=cd.filter(w=>deepSet.has(w)); if(d.length) cd=d; }  // 小グループも7割の確率優先（無確率だと2語roleの相方が構造死する＝酢酸菌の教訓）
+    // ---- 使い方ロジック（同点内の優先のみ。候補が残らないときは何もしない＝韻・反復の保証は不変） ----
+    if(USAGE_LOGIC && Object.keys(VOCAB_ATTRS).length){
+      const A = w => VOCAB_ATTRS[w]||{};
+      const mine = OWNER_OF[me._id || (me._id = Object.keys(FIGHTERS).find(k=>FIGHTERS[k]===me))];   // FIGHTERS に id フィールドは無いのでキーから逆引き（検証係の指摘）
+      // ① 縄張り: 自分の語（owner に自キャラ）か共通語を優先
+      let t=cd.filter(w=>{const o=A(w).owner; return !o || o==="共通" || o.split("/").includes(mine);}); if(t.length) cd=t;
+      // ② 工程順: これまでの行の段階より前に戻らない語を優先（段階なし=通年 は常に可）
+      t=cd.filter(w=>{const st=A(w).stage; const i=STAGE_ORDER.indexOf(st); return i<0 || i>=ctx.stage;}); if(t.length) cd=t;
+      // ③ 格: 最終行の韻スロットは固有/専門をパンチラインに、最初の行は一般を優先
+      if(ctx.line===ctx.total-1){ t=cd.filter(w=>["固有","専門"].includes(A(w).spec)); if(t.length) cd=t; }
+      else if(ctx.line===0){ t=cd.filter(w=>A(w).spec!=="固有"); if(t.length) cd=t; }
+    }
+    // ---- 響きの同点内優先（韻100%・反復・使い方ロジックの保証は不変。確率適用＝長さの外れ値語を殺さない）----
+    const ref = ctx.prevWord || ctx.lastRhyme;   // 同一行の前の韻語 ＞ 前の行の締め語
+    if(ref && cd.length>1){
+      const vl = x => String(vowels(yomiOf(x))).length;
+      if(ctx.prevWord && rnd()<0.7){ const t=cd.filter(x=>vl(x)===vl(ref)); if(t.length) cd=t; }   // ① 音数合わせは同一行の対韻のみ・7割
+      if(cd.length>1 && rnd()<0.7){ let best=-1; cd.forEach(x=>{const s=consSim(x,ref); if(s>best)best=s;}); cd=cd.filter(x=>consSim(x,ref)===best); }  // ② 頭子音の響き寄せ・7割
+    }
+    const w=cd[Math.floor(rnd()*cd.length)]; cnt[w]=(cnt[w]||0)+1;
+    ctx.prevWord=w;
+    if(USAGE_LOGIC && VOCAB_ATTRS[w]){ const i=STAGE_ORDER.indexOf(VOCAB_ATTRS[w].stage); if(i>ctx.stage) ctx.stage=i; }
+    return w;
+  };
+  const ctx={stage:0, line:0, total:0, prevWord:null, lastRhyme:null};   // 使い方ロジック＋響き合わせの文脈
+  const orderedFrames = shuffle(chosen,rnd); ctx.total=orderedFrames.length;
+  const lineLast=[];
+  const lines = orderedFrames.map((fr,li)=>{
+    ctx.line=li; ctx.prevWord=null;
+    const used=[];
+    const fill = role => {
+      // echoWord（呼応で引用する相手の締め語）は本文から除外。ただし代替が2語以上残る時だけ＝小さい役割を痩せさせて別の語が連呼になるのを防ぐ
+      let av=ROLE_WORDS[role].filter(w=>!used.includes(w));
+      const av2=av.filter(w=>w!==echoWord);
+      if(av2.length>=2) av=av2;
+      if(!av.length) av=ROLE_WORDS[role];
+      const w=pickW(av); used.push(w); return w;
+    };
+    let t = fr.f.replace("{a}", R(fill(fr.ra)));       // {a}{b}{c} を左から充填。同一役割でも used で重複回避（3語韻対応）
+    if(fr.rb) t = t.replace("{b}", R(fill(fr.rb)));
+    if(fr.rc) t = t.replace("{c}", R(fill(fr.rc)));
+    lineLast[li]=used[used.length-1]; ctx.lastRhyme=lineLast[li]||ctx.lastRhyme;
+    return t;
+  });
+  if(maxLines && lines.length>maxLines){ lines.length=maxLines; lineLast.length=maxLines; }
+  // 踏み返しの呼応: 相手バースの締め語を頭行で引用し、同じ響きバケットの自語で踏み返す（キャラ跨ぎ韻のときだけ）
+  if(echoWord && lines.length){
+    const pool2=[...new Set(me.roles.filter(inBucket).flatMap(r=>ROLE_WORDS[r]||[]))].filter(w=>w!==echoWord);
+    if(pool2.length){
+      ctx.prevWord=null; ctx.lastRhyme=echoWord;
+      const a=pickW(pool2);
+      // 反復ガード: 差し替え後のバースに同語3回以上が出るなら呼応を見送る（rep保証を守る）
+      const c={};
+      lines.slice(1).forEach(l=>{ for(const m of String(l).matchAll(/<span class="rhyme">([^<]+)<\/span>/g)) c[m[1]]=(c[m[1]]||0)+1; });
+      c[echoWord]=(c[echoWord]||0)+1; c[a]=(c[a]||0)+1;
+      // 呼応テンプレ2型（形を問わず末尾――{a}＝どのformの語でも据わる）
+      const ECHO_T=[
+        (w,x)=>`「${w}」だと？ その韻もらった／返しはこいつだ ――${x}`,
+        (w,x)=>`「${w}」？ 悪くない響きだ／だが締めはこっちだ ――${x}`,
+      ];
+      if(!Object.values(c).some(n=>n>=3)) lines[0]=ECHO_T[Math.floor(rnd()*ECHO_T.length)](R(echoWord),R(a));
+    }
+  }
+  // 表示用: この響きバケットを構成する実母音（例 "oui/ooi"＝近似母音で束ねた響き韻）
+  const disp = [...new Set(me.roles.filter(inBucket).map(r=>ROLE_SIG[r]))].join(wide?"+":"/");
+  return {key, disp, fam, wide, lines, lastWord: lineLast.filter(Boolean).pop()};
+}
+
+// 顔アイコン（img/faces/<id>.png を丸く切って出す）。FIGHTERS に無いキャラと、絵が読めない時は絵文字のまま
+// 絵文字は隠した文字で残す（リリックのコピー・画像で保存は今まで通り絵文字で出る）。絵が読めない時はその文字を見せる
+function faceIc(id, emoji, size){
+  if(!Object.prototype.hasOwnProperty.call(FIGHTERS, id)) return emoji;
+  return `<img class="ficon" src="img/faces/${id}.png" alt="" width="${size}" height="${size}" onerror="this.nextSibling.className='';this.remove()"><span class="ficon-alt">${emoji}</span>`;
+}
+
+function verseHTML(meId, side, delay, rnd, forcedKey, echoWord, maxLines){
+  const me = FIGHTERS[meId];
+  const {disp, lines, lastWord} = buildVerse(me, rnd, forcedKey, echoWord, maxLines);
+  const rk = me.wordRhyme ? `単語韻:-${disp}` : `韻:-${disp}`;
+  const html = `<div class="verse ${side}" style="animation-delay:${delay}s">
+    <div class="head"><span class="em">${faceIc(meId, me.emoji, 34)}</span>${me.name}<span class="rk">${rk}</span></div>
+    <div class="bars">${lines.join("\n")}</div>
+  </div>`;
+  return {html, lastWord};
+}
+
+// ---- 名勝負ミックス（コーパスの2行組を組み替える）----
+//   Claude教師バトル（docs/claude_corpus.jsonl）を2行組に切り、同じ相手・同じ韻（displayRhymeの末尾3母音）の2行組を
+//   別バトルから2つ繋いで1バースにする。1行ずつはClaudeが書いた自然な日本語のまま。
+//   コーパスが読めない時（file:// で開いた等）は下の単語シグネチャ方式で生成する。
+let CORPUS = null;
+const CP_RESP = /^[^、。！!]{0,16}[？?]|だと[？?]|と来たか|ときたか|って[？?]|^(?!いいか)[^、。！!？?]{1,7}か、/;   // 相手の行への返し（「うぬぼれ？」「〜だと？」「祈りか、」「心強いと来たか」）＝他の文脈に移せない
+const CP_CONN = /^(だが|でも|なら|だから|それ|その|しかし|そして|けど|だけど|つまり|だって|ただ|もっとも)/;   // 前の行を受ける書き出し＝バースの頭に置かない
+// 相手を名指ししない2行組（自慢系）は、どの相手との戦いにも持ち出せる。ただし元の相手の看板語を含む行は当てこすりなので持ち出さない
+const CP_YOU = /お前|おまえ|てめえ|貴様|あんた|君は|君の|お宅|そっち|そちら|二人|ふたり|俺たち|俺ら|お互い|互い|並んで|一緒に|組んで|組め|組む|組もう|手を組|連帯/;   // 二人称と、相手との関係を語る語
+const CP_ALIAS = {koji:['麹菌','麹','国菌'], yeast:['酵母','セレビシエ'], toji:['杜氏','頭領','親方'], lactic:['乳酸菌','乳酸'], rice:['酒米','米']};
+// 各キャラの領分の語（名指ししなくても、これを含む行はその相手への当てこすりになりうる）
+const CP_DOMAIN = {koji:['糖','菌糸','製麹','破精','甘','設計','甘い水'], yeast:['香','泡','アルコール','華','りんご','主役','スター'], toji:['采配','温度','儂','束ね','読み切','ただの人','手の内','生かすも殺すも','頭領'],
+                   lactic:['酸','雑菌','生酛','酒母','守り','縁の下','地味','酸菌'], rice:['粒','心白','磨','削','田','稲','白い','素材','原点','飯']};
+// ↑ 相手の人格設定（personas.md の pride/weakness/dis）をなぞる言い回しも含める。名指ししなくても元の相手への当てこすりになるため
+function cpGeneric(sp, opp, t){
+  if(CP_YOU.test(t)) return false;
+  for(const k in CP_ALIAS){ if(k!==sp && CP_ALIAS[k].some(a=>t.includes(a))) return false; }
+  const own = [...(CP_DOMAIN[sp]||[]), ...((typeof PERSONA!=='undefined' && PERSONA[sp]) ? PERSONA[sp].signature : [])];
+  const theirs = [...(CP_DOMAIN[opp]||[]), ...((typeof PERSONA!=='undefined' && PERSONA[opp]) ? PERSONA[opp].signature : [])].filter(w=>w!=='蔵' && !own.includes(w));   // 自分の領分と完全一致する語だけ外す（部分一致だと「甘い水」が相手の「甘」まで消した）
+  return !theirs.some(w=>t.includes(w));
+}
+// 返しの1行目が、直前のバース（prev）の締め語（最後の行の最後の印）を頭で拾っているか。どちらかがもう一方を含むでも可
+// （2026-10-15〜拾うのは任意。tools/factory.py の picks_head と同じ判定）
+function cpPicked(line, prev){
+  const m=String(line).match(/^[\s「『（(]*<span class="rhyme">([^<]+)<\/span>/);
+  const f=(prev && Array.isArray(prev.lines) && prev.lines[3]) ? [...String(prev.lines[3]).matchAll(/<span class="rhyme">([^<]*)<\/span>/g)] : [];
+  if(!m || !f.length) return false;
+  const h=m[1].trim(), last=f[f.length-1][1].trim();
+  return !!(h && last && (h===last || h.includes(last) || last.includes(h)));
+}
+// 返しの1行目が直前のバースの印の語（行末・中韻どれでも）を含むか＝相手の言葉を引いて受けている（別の試合に移ると何を受けているか分からなくなる）
+function cpQuotes(line, prev){
+  const t=String(line).replace(/<[^>]*>/g,'');
+  const ws=(prev && Array.isArray(prev.lines)) ? prev.lines.flatMap(l=>[...String(l).matchAll(/<span class="rhyme">([^<]*)<\/span>/g)].map(m=>m[1].trim())) : [];
+  return ws.some(w=>w && t.includes(w));
+}
+function parseCorpus(text, weak){
+  const pools = {};
+  weak = weak || new Set();   // 甘いバース（docs/weak_verses.json・キー「L行番号V バース番号」）
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safe = l => esc(String(l).replace(/<span class="rhyme">([^<]*)<\/span>/g,'【$1】').replace(/<[^>]*>/g,'')).replace(/【([^【】]+)】/g,'<span class="rhyme">$1</span>');
+  const strip = l => String(l).replace(/<[^>]*>/g,'');
+  String(text).split('\n').forEach((ln,bi)=>{
+    let d; try{ d=JSON.parse(ln); }catch(e){ return; }
+    ((d.data&&d.data.verses)||[]).forEach((v,vi)=>{
+      const sp=v.characterId, opp = sp===d.aId ? d.bId : d.aId;
+      const key=String(v.displayRhyme||'').replace(/[^aiueo]/g,'').slice(-3);
+      if(!FIGHTERS[sp] || !FIGHTERS[opp] || sp===opp || key.length<3 || !Array.isArray(v.lines) || v.lines.length!==4) return;
+      for(const c of [0,2]){
+        if(c===0 && vi>0 && (cpPicked(v.lines[0], d.data.verses[vi-1]) || cpQuotes(v.lines[0], d.data.verses[vi-1]))) continue;   // 相手の締め語を頭で拾った返し・相手の印の語を引いた返しの冒頭は他の文脈に移せない（拾わない返しの冒頭は普通の素材。問い返しは下の CP_RESP、相手向けかは cpGeneric）
+        const L=v.lines.slice(c,c+2), t0=strip(L[0]);
+        if(CP_RESP.test(t0) || CP_RESP.test(strip(L[1]))) continue;
+        const ends=L.map(l=>{ const m=[...String(l).matchAll(/<span class="rhyme">([^<]*)<\/span>/g)]; return m.length?m[m.length-1][1]:''; });
+        if(ends.some(e=>!e) || ends[0]===ends[1]) continue;
+        const k=sp+'|'+softKey(key);   // 響き韻（i≈e・u≈o、最後の母音は一致）で束ねる＝ルールエンジンと同じ基準
+        const tt=t0+strip(L[1]);
+        const flat=tt.replace(/[、。！？!?\s]/g,''), g6=new Set(); for(let i=0;i+6<=flat.length;i++) g6.add(flat.slice(i,i+6));
+        const words=L.flatMap(l=>[...String(l).matchAll(/<span class="rhyme">([^<]*)<\/span>/g)].map(m=>m[1]));   // 行の途中の韻（中韻）も含む印の語すべて
+        (pools[k]=pools[k]||[]).push({b:bi, sig:key, opp, gen:cpGeneric(sp,opp,tt), head:!CP_CONN.test(t0), theme:d.theme||'', lines:L.map(safe), ends, words, g6, weak:weak.has('L'+(bi+1)+'V'+vi)});
+      }
+    });
+  });
+  return {pools};
+}
+async function loadMixCorpus(){
+  try{
+    const r = await fetch('docs/claude_corpus.jsonl', {cache:'no-store'});
+    let weak = new Set();
+    try{ const w = await fetch('docs/weak_verses.json', {cache:'no-store'}); if(w.ok) weak = new Set((await w.json()).weak || []); }catch(e){}
+    if(r.ok) CORPUS = parseCorpus(await r.text(), weak);
+  }catch(e){ /* file:// 等では読めない→単語シグネチャ方式で遊ぶ */ }
+}
+const cpFits = (c,opp) => c.opp===opp || c.gen;   // この相手に向けて使える2行組
+function corpusKeys(sp,opp){ const p=sp+'|'; return Object.keys(CORPUS.pools).filter(k=>k.startsWith(p) && CORPUS.pools[k].some(c=>cpFits(c,opp))).map(k=>k.slice(p.length)); }
+// その韻で頭に置ける2行組＋繋げる2行組が揃うか（副作用なし）
+const CP_RECENT = new Set();   // 直前のバトルで使った2行組（「もう一本」で同じ歌詞が続かないよう、なるべく避ける）
+function corpusPair(sp,opp,key,rnd,st,allowSaid,allowWeak,half){
+  // お題は1バトル1種（st.theme）。お題なしの2行組はどのバトルにも使える
+  const ok = c => cpFits(c,opp) && !st.used.has(c) && (!c.theme || c.theme===st.theme);
+  const all=(CORPUS.pools[sp+'|'+key]||[]).filter(ok);
+  // 同じバトルでこのキャラが既に使った言い回し（決め台詞「一年を読み切る」等）を含む2行組は、なるべく避ける
+  const said=st.said&&st.said[sp], clean=c=>!said || ![...c.g6].some(g=>said.has(g));
+  const pool=allowWeak ? all : all.filter(c=>!c.weak);   // 甘いバース由来の2行組は、どの韻でも組めない時だけ使う
+  const fresh=pool.filter(c=>!CP_RECENT.has(c));
+  if(!allowSaid) return corpusPairFrom(fresh.filter(clean),rnd,half) || corpusPairFrom(pool.filter(clean),rnd,half);
+  return corpusPairFrom(fresh,rnd,half) || corpusPairFrom(pool,rnd,half);
+}
+// half（長さ「最短」）は頭に置ける2行組を1つだけ＝1バース2行
+function corpusPairFrom(pool,rnd,half){
+  if(half){ const hs=pool.filter(c=>c.head); return hs.length ? [hs[Math.floor(rnd()*hs.length)]] : null; }
+  for(const h of shuffle(pool.filter(c=>c.head),rnd)){
+    const rest=pool.filter(c=>c!==h && !c.words.some(w=>h.words.includes(w)) && ![...c.g6].some(g=>h.g6.has(g)) && (!h.theme||!c.theme||c.theme===h.theme));
+    if(!rest.length) continue;
+    const other=rest.filter(c=>c.b!==h.b);   // 別バトルから＝組み替え
+    const from=other.length?other:rest;
+    return [h, from[Math.floor(rnd()*from.length)]];
+  }
+  return null;
+}
+function corpusVerse(sp,opp,rnd,st,allowKeys,saidModes,half){
+  let keys=shuffle(allowKeys||corpusKeys(sp,opp),rnd);
+  keys=[...keys.filter(k=>!st.keys.has(sp+k)), ...keys.filter(k=>st.keys.has(sp+k))];   // 同じ韻を続けない
+  // まず全部の韻で「言い回しの重複なし・甘くない2行組」を探し、どの韻でも組めない時だけ甘い2行組→言い回しの重複の順に許す
+  for(const allowSaid of (saidModes||[false,true])) for(const allowWeak of [false,true]) for(const key of keys){
+    const pr=corpusPair(sp,opp,key,rnd,st,allowSaid,allowWeak,half);
+    if(!pr) continue;
+    pr.forEach(c=>{ st.used.add(c); st.said=st.said||{}; const z=(st.said[sp]=st.said[sp]||new Set()); c.g6.forEach(g=>z.add(g)); });
+    if(allowSaid) st.saidHit=(st.saidHit||0)+1;   // 言い回しの重複を許して組んだ回数（お題選びの減点に使う）
+    st.keys.add(sp+key);
+    return {key, lines:pr.flatMap(c=>c.lines)};
+  }
+  return null;
+}
+// お題を先に1つ決めて（お題なしも候補）、そのお題で最後まで組めたら採用。組めなければ次のお題を試す
+// half=true は長さ「最短」（1往復・1バース2行）
+function corpusBattle(aId,bId,rounds,seed,cross,half){
+  const themes=new Set();
+  for(const k in CORPUS.pools){ if(k.startsWith(aId+'|')||k.startsWith(bId+'|')) CORPUS.pools[k].forEach(c=>{ if(c.theme) themes.add(c.theme); }); }
+  const cand=[null, ...shuffle([...themes],rng(seed^4242))];
+  // お題なし:お題つき＝1:1で先頭候補を選ぶ（お題つきの情景も楽しめるように）
+  if(rng(seed^77)()<0.5 && cand.length>1){ cand.push(cand.shift()); }
+  // 組めたお題の中から選ぶ基準: ①跨ぎ韻の踏み返しが多く成立 ②同じキャラの言い回しの重複が少ない ③甘いバース由来の2行組が少ない ④直前のバトルと同じ2行組が少ない
+  const score = b => (cross && b.crossOK ? b.crossMiss*100 : 0) + b.saidHit*10 + b.used.filter(c=>c.weak).length*3 + b.used.filter(c=>CP_RECENT.has(c)).length;
+  let best=null, bs=Infinity;
+  for(const th of cand){
+    const b=corpusBattleWith(aId,bId,rounds,seed,cross,th,half);
+    if(!b) continue;
+    const v=score(b);
+    if(v===0) return b;
+    if(v<bs){ best=b; bs=v; }
+  }
+  return best;
+}
+function corpusBattleWith(aId,bId,rounds,seed,cross,theme,half){
+  const st={used:new Set(), keys:new Set(), theme}, out=[];
+  const shared = cross ? corpusKeys(aId,bId).filter(k=>corpusKeys(bId,aId).includes(k)) : [];
+  const clone = s => ({used:new Set(s.used), keys:new Set(s.keys), theme:s.theme, saidHit:s.saidHit||0, said:Object.fromEntries(Object.entries(s.said||{}).map(([k,v])=>[k,new Set(v)]))});
+  let miss=0;
+  for(let r=0;r<rounds;r++){
+    const ra=rng(seed^((r*2+1)*131)), rb=rng(seed^((r*2+2)*197));
+    let pair=null;
+    // キャラ跨ぎ韻：先攻の組を仮置きした上で（お題の確定も含めて）後攻が同じ韻を組めるものだけ採る＝踏み返し
+    // まず全部の共通韻で「言い回しの重複なし」を探し、無理な時だけ重複を許す（ソロと同じ二段構え）
+    const ks=shuffle(shared,ra);
+    for(const mode of [[false],[true]]){
+      for(const k of ks){
+        const t=clone(st);
+        const va=corpusVerse(aId,bId,ra,t,[k],mode,half); if(!va) continue;
+        const vb=corpusVerse(bId,aId,rb,t,[k],mode,half); if(!vb) continue;
+        Object.assign(st,t); pair=[va,vb]; break;
+      }
+      if(pair) break;
+    }
+    if(!pair){
+      if(shared.length) miss++;
+      const va=corpusVerse(aId,bId,ra,st,null,undefined,half); if(!va) return null;
+      const vb=corpusVerse(bId,aId,rb,st,null,undefined,half); if(!vb) return null;
+      pair=[va,vb];
+    }
+    out.push([aId,pair[0]],[bId,pair[1]]);
+  }
+  return {verses:out, crossOK: shared.length>0, crossMiss: miss, theme, used:[...st.used], saidHit: st.saidHit||0};
+}
+
+let lastBattleTheme = '';  // 画像保存用：バトル生成時に使ったお題（AIエンジン以外は空）
+// 生成中フラグ：AIエンジンの応答待ちの間は開始/作り直し/攻守交代を止め、連打による多重生成を防ぐ
+let _generating = false;
+function setGenerating(on){
+  _generating = on;
+  const g = document.getElementById('go');
+  if(g) g.disabled = on || selected.length !== 2;
+  ['regen','swap'].forEach(id => { const b = document.getElementById(id); if(b) b.disabled = on; });
+}
+// AIエンジンの通信タイムアウト（既定60秒。Ollama は呼び出し側で小節数に応じて延ばす）。応答が無いまま「醸造中」で固まらないようにする
+const LLM_TIMEOUT_MS = 60000;
+// Claude（お題でつくる）の中継（worker/ の Cloudflare Worker）。空のあいだは選択肢を出さない。デプロイ後にその URL を入れる
+const LIVE_API_URL = 'https://brew-rap-live.sakenote.workers.dev';
+const LIVE_TIMEOUT_MS = 200000;   // 中継側の作り直し（最大約185秒）まで待つ
+const OLLAMA_DEFAULT_MODEL = 'gemma4:12b';   // 2026-10-06 オーナー判断で全用途 gemma4:12b（横断検証でラップ生成も最良）
+async function withTimeout(fn, ms = LLM_TIMEOUT_MS){
+  const ctl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
+  try{ return await fn(ctl.signal); }
+  catch(e){
+    if(timedOut){ const t = new Error(`${Math.round(ms/1000)}秒待っても応答がありませんでした。時間をおいてもう一度お試しください。`); t.timeout = true; throw t; }
+    throw e;
+  }
+  finally{ clearTimeout(timer); }
+}
+async function renderBattle(){
+  if(_generating) return;
+  const [aId,bId] = selected;
+  lastBattleTheme = (engineSel.value === 'claude' || engineSel.value === 'ollama') ? currentTheme() : '';
+  let bars = parseInt(barsSel.value,10);
+  // 「最短」(2)は蔵出し専用。しぼりたて等のAIエンジンには送らない（念のためここでも「ふつう」に戻す）
+  if (bars < 4 && engineSel.value !== 'template') { bars = 8; barsSel.value = '8'; }
+  const half = bars === 2;   // 最短＝1往復・1バース2行
+  const seed = (Date.now() ^ (bars*7)) >>> 0;
+
+  const a = FIGHTERS[aId], b = FIGHTERS[bId];
+  nameA.textContent = a.name; nameA.insertAdjacentHTML('afterbegin', faceIc(aId, a.emoji, 48));
+  nameB.textContent = b.name; nameB.insertAdjacentHTML('afterbegin', faceIc(bId, b.emoji, 48));
+
+  startBeat();   // バトル開始でビート再生（クリック=ユーザー操作なので自動再生ブロックに掛からない）
+
+  if (engineSel.value === 'claude' || engineSel.value === 'ollama') {
+    setGenerating(true);
+    try{
+      if (engineSel.value === 'claude') await renderBattleClaude(aId, bId, bars);
+      else await renderBattleOllama(aId, bId, bars);
+    }finally{ setGenerating(false); }
+    return;
+  }
+
+  // 名勝負ミックス（コーパスが読めていればこちら。組めない時だけ下の単語シグネチャ方式へ）
+  if(CORPUS){
+    const cb = corpusBattle(aId, bId, half ? 1 : Math.max(1, Math.round(bars/4)), seed, modeSel.value==='cross', half);
+    if(cb){
+      CP_RECENT.clear(); cb.used.forEach(c=>CP_RECENT.add(c));
+      let html = "", delay = 0;
+      if(modeSel.value==='cross' && !cb.crossOK) html += `<div class="cheer" style="animation-delay:0s">※ この2体は共通の韻がないため、今回は自分の韻で踏みます</div>`;
+      else if(modeSel.value==='cross' && cb.crossMiss) html += `<div class="cheer" style="animation-delay:0s">※ 共通の韻が尽きたラウンドは自分の韻で踏みます</div>`;
+      cb.verses.forEach(([id,v],i)=>{
+        const f=FIGHTERS[id];
+        html += `<div class="verse ${i%2?'b':'a'}" style="animation-delay:${delay}s">
+    <div class="head"><span class="em">${faceIc(id, f.emoji, 34)}</span>${f.name}<span class="rk">韻:-${v.key}</span></div>
+    <div class="bars">${v.lines.join("\n")}</div>
+  </div>`;
+        delay+=0.15;
+      });
+      const flavor = FLAVORS[Math.floor(rng(seed^999)()*FLAVORS.length)];
+      html += `<div class="drop">🎤 …mic drop.</div>`;
+      html += `<div class="cheer">🍶 今宵の一杯は「${flavor}」で乾杯</div>`;
+      battle.innerHTML = html;
+      beat.innerHTML = Array.from({length:16}).map((_,i)=>`<i style="animation-delay:${(i*0.06).toFixed(2)}s"></i>`).join("");
+      stage.style.display="block";
+      stage.scrollIntoView({behavior:"smooth",block:"start"});
+      return;
+    }
+  }
+
+  // キャラ跨ぎ韻：2体が共通で踏める母音バケットを探す
+  const cross = modeSel.value === 'cross';
+  const shared = cross ? availableSigs(a).filter(s=>availableSigs(b).includes(s)) : [];
+  const crossOK = cross && shared.length>0;
+
+  const rounds = Math.max(1, Math.round(bars/4)); // 4小節×往復で1ラウンド
+  let html = "", delay = 0, lastB = null;
+  if(cross && !crossOK){
+    html += `<div class="cheer" style="animation-delay:0s">※ この2体は共通の韻がないため、今回は自分の韻で踏みます</div>`;
+  }
+  for(let r=0;r<rounds;r++){
+    // キャラ跨ぎ韻ONなら、このラウンドの共通母音を1つ選び、両者に踏ませる（踏み返し）
+    const fk = crossOK ? shared[Math.floor(rng(seed^((r+7)*911))()*shared.length)] : undefined;
+    // 先攻も、前ラウンドの後攻の締め語がこのラウンドの韻バケットと合えば5割で拾って踏み返す（呼応まみれ防止）
+    const aEcho = (crossOK && lastB && VOCAB[lastB] && ROLE_SOFT[VOCAB[lastB].r]===fk && rng(seed^((r+3)*577))()<0.5) ? lastB : undefined;
+    const va = verseHTML(aId,'a',delay,rng(seed^((r*2+1)*131)),fk,aEcho,half?2:0); html += va.html; delay+=0.15;
+    // 後攻は先攻の締め語を頭行で拾って踏み返す（キャラ跨ぎ韻のときだけ）
+    const vb = verseHTML(bId,'b',delay,rng(seed^((r*2+2)*197)),fk, crossOK ? va.lastWord : undefined, half?2:0); html += vb.html; delay+=0.15;
+    lastB = vb.lastWord;
+  }
+  const flavor = FLAVORS[Math.floor(rng(seed^999)()*FLAVORS.length)];
+  html += `<div class="drop">🎤 …mic drop.</div>`;
+  html += `<div class="cheer">🍶 今宵の一杯は「${flavor}」で乾杯</div>`;
+  battle.innerHTML = html;
+
+  beat.innerHTML = Array.from({length:16}).map((_,i)=>`<i style="animation-delay:${(i*0.06).toFixed(2)}s"></i>`).join("");
+  stage.style.display="block";
+  stage.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+// ---- キャラクターシート（人格＋相手別ディス）。B案/C案のプロンプトに注入し、演じ分けと論理的ディスを一貫させる ----
+//   dis の攻め口は醸造の実際の関係性に基づく：麹→糖化→酵母が糖を食う／乳酸菌→pH低下で雑菌駆逐→酒母を守る／酵母は高アルコール高酸に弱い／杜氏は全工程を采配／酒米は全ての原料。
+const PERSONA = {
+  koji: { pronoun:"俺（静かな威厳）", tone:"騒がず理詰めで断言する国菌の風格", pride:"国菌。デンプンを糖に変える糖化の設計者。麹なくして酒なし＝並行複発酵の起点", weakness:"製麹は温度湿度に繊細。単体では酒にならず酵母頼み", signature:["糖化","製麹","破精","国菌","眷属"],
+    dis:{ yeast:"糖を作るのは俺、糖がなきゃお前は飢えて踊れない", toji:"采配は認める、だが糖化の設計は俺の領分", lactic:"お前が守るのは酒母だけ、蔵全体を甘くするのは俺", rice:"米は素材、それを酒へ変える魔法が俺" },
+    respect:{ yeast:"だが香りとアルコールを生むのはお前、糖を託す相手として認める", toji:"温度を読み俺を導くその技、確かに本物だ", lactic:"雑菌から守ってくれるお前がいて、安心して糖化できる", rice:"心白という上質な土台をくれるお前あってこそ" } },
+  yeast: { pronoun:"俺（派手なスター気取り）", tone:"華やかで自信家、香りで魅せる、感嘆多め", pride:"アルコールと吟醸香を生む主役セレビシエ。カプロン酸エチル＝りんご様、二億の同胞で泡立て発酵", weakness:"自ら生んだ高アルコール高酸に弱い、麹の糖に依存", signature:["香り","華やか","セレビシエ","もろみ","泡"],
+    dis:{ koji:"糖は作れても酒の華は俺、香りもアルコールも無きゃただの甘い水", lactic:"地味な酸菌、俺の香りの前じゃ影", toji:"操るつもりでも香りを生むのは俺", rice:"磨いた米も俺が香らせなきゃただの飯" },
+    respect:{ koji:"糖をくれるお前なしじゃ俺は始まらない、そこは感謝してる", toji:"俺が暴れられる温度を作るお前の采配は本物だ", lactic:"雑菌を消して舞台を整えるお前、陰の功労者と認める", rice:"お前の心白があるから俺の香りが乗る" } },
+  toji: { pronoun:"儂（わし）／俺、貫禄の頭領", tone:"威厳と統率、経験を語る司令官の命令調", pride:"蔵の全工程を統べる。温度日数配合を読み切る采配。菌を束ねる人の技", weakness:"自らは発酵できない、菌がいなければただの人", signature:["采配","蔵","一年","読み切る","束ねる"],
+    dis:{ koji:"糖化も俺の温度管理あってこそ", yeast:"香りを出させてるのは俺の采配", lactic:"生かすも殺すも俺の手の内", rice:"米を選び磨かせる目も俺" },
+    respect:{ koji:"糖化の設計、お前の仕事は蔵の要だ", yeast:"香りを生むお前は蔵の華、そこは讃える", lactic:"生酛の守りは時間をかけた本物の仕事", rice:"良い米は良い酒の半分、お前が原点だ" } },
+  lactic: { pronoun:"俺（縁の下の凄み）", tone:"地味だがじわり効く、黙って効かせる守護者", pride:"乳酸でpHを下げ雑菌と野生酵母を駆逐し酒母を守る（生酛・山廃）。酵母の舞台を整える陰の主役", weakness:"地味で時間がかかる、速醸に押される、主役ではない", signature:["生酛","山卸し","酸","雑菌駆逐","縁の下","じわり"],
+    dis:{ yeast:"お前が暴れられるのは俺が雑菌を消し舞台を作ったから、酸に守られてるだけ", koji:"その糖が腐らぬよう守るのは俺", toji:"速醸で俺を省くな、生酛の深みは時間をかけた俺だけ", rice:"良い米も雑菌にやられりゃ終わり、守るのは俺" },
+    respect:{ yeast:"俺が守った舞台で華やかに舞うお前は、確かに主役だ", koji:"糖化の力は蔵の生命線、そこは認める", toji:"俺を生酛に選ぶその目利き、さすがだ", rice:"お前という素材が良いほど、守り甲斐がある" } },
+  rice: { pronoun:"俺（原点の王）", tone:"どっしり構えた土台、すべての始まりの風格", pride:"すべての原料。心白（デンプンの核）を抱き磨かれる。山田錦等の血統。米なくして酒なし", weakness:"自らは何もせず、麹酵母人が加工して初めて酒、素材と侮られがち", signature:["心白","磨き","原点","品種","土台"],
+    dis:{ koji:"俺という土台がなきゃお前ら菌は何も食えない", yeast:"香る前にまず俺、始まりは米", lactic:"守る米があってこそのお前", toji:"采配も米あってこそ、原点は俺" },
+    respect:{ koji:"俺を溶かして酒に変えるお前の糖化は、まさに魔法だ", yeast:"俺の心白から香りを咲かせるお前は職人だ", lactic:"俺を雑菌から守るお前がいて、価値が保たれる", toji:"俺を選び磨くその目、蔵の頭領の技だ" } },
+};
+function personaBlock(id, oppId){
+  const f = FIGHTERS[id], p = PERSONA[id]; if(!p) return `【${f?f.name:id}】`;
+  const dis = (p.dis && p.dis[oppId]) || "相手の役割の弱点を突く";
+  const resp = (p.respect && p.respect[oppId]) || "相手の役割を認める";
+  const opp = FIGHTERS[oppId] ? FIGHTERS[oppId].name : "相手";
+  return `【${f.name}】一人称:${p.pronoun}／口調:${p.tone}／誇り:${p.pride}／弱点:${p.weakness}／口癖:${p.signature.join("・")}／${opp}への攻め口(ディス):${dis}／${opp}へのリスペクト:${resp}`;
+}
+// バトルスタイル別の構成指示（B案/C案共通）。savage=最後まで煽り倒す／standard=敵意→敬意で締める
+function styleDirective(){
+  const s = document.getElementById('battleStyle');
+  return (s && s.value === 'savage')
+    ? `【構成：ガチ煽り（フルディス）】終始、容赦なく相手を煽り倒せ。上の"攻め口"の弱点を執拗かつ挑発的に突き、パンチラインで畳みかける。リスペクトや和解では締めず、最後まで勝ち誇れ。ただしディスの根拠は醸造の実際の弱点を保ち、各キャラの口調・誇りは崩さない。人格や容姿の下品な攻撃ではなく、あくまで醸造の役割・技術のマウントの取り合いにすること。`
+    : `【構成：標準】序盤〜中盤は"攻め口"の論理で相手の弱点を鋭く突く。最後のバースでは"リスペクト"の論理で相手の役割を認め、「揃わなければ酒にならない＝共に酒を醸す仲間」という余韻で締める（敵意から敬意への転換）。醸造は相互依存である点を効かせること。`;
+}
+// お題（バトルのテーマ）。空欄なら指定なし＝おまかせ
+function currentTheme(){ const t=document.getElementById('battleTheme'); return t ? t.value.trim() : ''; }
+function themeDirective(){
+  const v = currentTheme();
+  return v ? `【お題】今回のバトルのテーマは「${v}」。両者ともこのテーマに沿って、自分の役割の立場から主張・ディス・リスペクトを展開すること。テーマから逸れた一般論に流れないこと。` : '';
+}
+
+// ---- B案：Claude（お題でつくる）。中継（worker/）が生成・韻の検査・1回の作り直しまで済ませ、{verses, flavor, meta} を返す ----
+//   予算（日・月）とIPごとの回数は中継が見る。断られたら（429）名勝負ミックスに戻す
+function aiLoading(text){
+  battle.innerHTML = `<div class="cheer" style="animation-delay:0s; font-size:16px; color:var(--gold);">${text}</div>`;
+  beat.innerHTML = Array.from({length:16}).map((_,i)=>`<i style="animation-delay:${(i*0.06).toFixed(2)}s"></i>`).join("");
+  stage.style.display="block";
+  stage.scrollIntoView({behavior:"smooth",block:"start"});
+}
+// AIの {verses:[{characterId, characterName, displayRhyme, lines}], flavor} を描く（出力はHTMLとして解釈せず textContent で入れ、韻の <span class="rhyme"> だけ要素に組み直す）
+function drawAiBattle(data, aId){
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; };
+  const fillRhymeLine = (parent, line) => {
+    const re = /<span class="rhyme">([^<]*)<\/span>/g; const str = String(line); let last = 0, m;
+    while((m = re.exec(str))){
+      if(m.index > last) parent.appendChild(document.createTextNode(str.slice(last, m.index)));
+      parent.appendChild(mk('span', 'rhyme', m[1])); last = re.lastIndex;
+    }
+    if(last < str.length) parent.appendChild(document.createTextNode(str.slice(last)));
+  };
+  battle.innerHTML = "";
+  let delay = 0;
+  (data.verses || []).forEach((v) => {
+    const side = v.characterId === aId ? 'a' : 'b';
+    const char = FIGHTERS[v.characterId] || { emoji: "🎤", name: v.characterName };
+    const verse = mk('div', `verse ${side}`); verse.style.animationDelay = `${delay}s`;
+    const head = mk('div', 'head');
+    const em = mk('span', 'em'); em.innerHTML = faceIc(v.characterId, char.emoji, 34);  // char.emoji は固定値（FIGHTERS か 🎤）
+    head.append(em, document.createTextNode(char.name || ''), mk('span', 'rk', `韻:-${v.displayRhyme || ''}`));
+    const barsEl = mk('div', 'bars');
+    (v.lines || []).forEach((l, i) => { if(i) barsEl.appendChild(document.createTextNode("\n")); fillRhymeLine(barsEl, l); });
+    verse.append(head, barsEl);
+    battle.appendChild(verse);
+    delay += 0.15;
+  });
+  battle.appendChild(mk('div', 'drop', '🎤 …mic drop.'));
+  battle.appendChild(mk('div', 'cheer', `🍶 今宵の一杯は「${data.flavor}」で乾杯`));
+}
+function aiError(message, backToMix){
+  if(backToMix){ engineSel.value = 'template'; engineSel.dispatchEvent(new Event('change')); }
+  battle.innerHTML = `<div class="cheer" style="color:var(--red);">
+      <span class="errmsg"></span><br>
+      <button class="btn btn-ghost" onclick="engineSel.value='template'; engineSel.dispatchEvent(new Event('change')); renderBattle();" style="margin-top: 10px;">蔵出しで遊ぶ</button>
+    </div>`;
+  battle.querySelector('.errmsg').textContent = message;
+}
+
+async function renderBattleClaude(aId, bId, bars) {
+  if (!(bars >= 4)) bars = 8;   // 「最短」(2)は蔵出し専用。中継には送らない
+  aiLoading(`🍶 しぼっています...<br><span style="font-size:12px; color:var(--sub);">（韻を練っています。1〜2分）</span>`);
+  const style = (document.getElementById('battleStyle')||{}).value || 'standard';
+  const theme = currentTheme();
+  try {
+    const res = await withTimeout((signal) => fetch(LIVE_API_URL, {
+      signal, method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aId, bId, bars, style, theme })
+    }), LIVE_TIMEOUT_MS);
+    const j = await res.json().catch(() => ({}));
+    if (res.status === 429) { aiError(j.message || '今日の分は終わりました', true); return; }
+    if (!res.ok) throw new Error(j.message || `うまくつながりませんでした（${res.status}）`);
+    if (!j.verses || !j.verses.length) throw new Error('うまく書けませんでした。もう一度押してください');
+    drawAiBattle(j, aId);   // meta.ok:false（2回とも韻が外れた）でもそのまま出す
+    saveToCorpus({ ts:new Date().toISOString(), model:`claude:${(j.meta && j.meta.model) || ''}`, aId, bId, bars, mode:'claude', style, theme, tries: j.meta && j.meta.tries, ok: j.meta && j.meta.ok, data:{ verses: j.verses, flavor: j.flavor } });
+  } catch (error) {
+    console.error(error);
+    const msg = error.timeout ? '時間がかかりすぎました。もう一度押してください'
+      : (error instanceof TypeError ? 'つながりませんでした。通信を確かめてもう一度押してください' : error.message);
+    aiError(msg, false);
+  }
+}
+
+// ---- C案：ローカルLLM(Ollama)。無料・オフラインで中品質を大量生成。蓄積したB案を手本(few-shot)にする ----
+//   設計要点: 7B級モデルは <span class="rhyme"> のクォート入りJSONを壊すため、モデルには韻語を【】で囲ませ、
+//   HTML化はこちら側で行う。行の分割・余分な括弧・バース数不足も頑健に吸収する。
+function spanToBracket(line){ return String(line).replace(/<span class="rhyme">([^<]+)<\/span>/g, '【$1】'); }
+function bracketToSpan(line){ return String(line).replace(/【([^【】]+)】/g, '<span class="rhyme">$1</span>').replace(/[【】]/g, ''); }
+function buildFewShot(){
+  // コーパスから B案（Claude）のバースを最大2つ手本化（無ければ内蔵例）
+  const gem = loadCorpus().filter(r => (r.model||'').startsWith('claude')).flatMap(r => (r.data?.verses)||[]);
+  const pick = gem.slice(-2);
+  if(pick.length){
+    return pick.map(v => `${v.characterName}『${(v.lines||[]).map(spanToBracket).join('／')}』`).join('\n');
+  }
+  return `麹菌『蔵に舞う【白麹】、糖化操る【種麹】／芯まで攻める【突破精】、隙見せぬ我が【采配】／米を溶かして生む甘み、これぞ国菌の底力／お前ら酵母は俺の下、糖なきゃ踊れぬその身体』`;
+}
+
+async function renderBattleOllama(aId, bId, bars){
+  const model = (ollamaModelInput.value.trim() || OLLAMA_DEFAULT_MODEL);
+  const host = (ollamaHostInput.value.trim() || 'http://localhost:11434').replace(/\/$/, '');
+  const rounds = Math.max(1, Math.round(bars/4));
+  const a = FIGHTERS[aId], b = FIGHTERS[bId];
+
+  battle.innerHTML = `<div class="cheer" style="animation-delay:0s; font-size:16px; color:var(--gold);">
+    🖥 Ollama（${model}）がリリックを醸造中...<br>
+    <span style="font-size:12px; color:var(--sub);">（初回のモデル読み込みは時間がかかります）</span></div>`;
+  beat.innerHTML = Array.from({length:16}).map((_,i)=>`<i style="animation-delay:${(i*0.06).toFixed(2)}s"></i>`).join("");
+  stage.style.display="block";
+  stage.scrollIntoView({behavior:"smooth",block:"start"});
+
+  const system = `あなたは日本酒醸造に精通した日本語ラッパー。2キャラのラップバトルを生成する。厳守：
+(1)出力はJSONのみ。前後に文章やコードフェンスを付けない。
+(2)verses配列はちょうど${rounds*2}要素（先攻→後攻→…と交互）。
+(3)各バースのlines配列はちょうど4要素、1要素=1行。行の中に／や改行を入れない。
+(4)韻を踏む単語は全角の【】で囲む（例:【白麹】）。HTMLタグは書かない。
+(5)手本は質感の参考であり、内容は真似ず新しく作る。麹/糖化/生酛/心白/山卸し等の醸造語を使い、相手の弱点を突くディスとアンサーにする。
+形式:{"verses":[{"characterId":"id","characterName":"名","displayRhyme":"o-u-i","lines":["行1","行2","行3","行4"]}],"flavor":"酒のタイプ"}`;
+  const user = `手本の質感:\n${buildFewShot()}\n\n【人格（保つこと）】\n${personaBlock(aId,bId)}\n${personaBlock(bId,aId)}\n\n${usageGuide(aId,bId)}\n\n${styleDirective()}\n${themeDirective()}\n本番：先攻=${a.name}(id:${aId})、後攻=${b.name}(id:${bId})。合計${rounds*2}バース・各4行のバトルをJSONで出力。`;
+
+  const callOllama = async () => {
+    const resJson = await withTimeout(async (signal) => {
+      const response = await fetch(`${host}/api/chat`, {
+        signal, method:'POST', headers:{'Content-Type':'application/json'},
+        // think:false＝gemma4 は Ollama で思考が既定オンで、オンのままだと空出力・時間切れになる（思考しないモデルに送っても害なし）
+        body: JSON.stringify({ model, stream:false, think:false, format:"json", options:{ temperature:0.85, num_predict: 500 + rounds*400 },
+          messages:[{role:'system',content:system},{role:'user',content:user}] })
+      });
+      if(!response.ok){ const t=await response.text().catch(()=> ''); throw new Error(`Ollama HTTP ${response.status} ${t.slice(0,200)}`); }
+      return await response.json();
+    }, 40000 + rounds*25000);   // 4小節65秒・8小節90秒・12小節115秒（gemma4:12b の実測 4小節24.5秒・12小節57.6秒に余裕）
+    const content = resJson.message?.content || '';
+    const m = content.match(/\{[\s\S]*\}/);
+    if(!m) throw new Error('モデル出力からJSONを取り出せませんでした。');
+    const data = JSON.parse(m[0]);
+    const cleanVerses = [];
+    (data.verses||[]).forEach(v => {
+      // 行の頑健化：全角／半角スラッシュ・改行で分割、末尾に漏れたJSON構造（}]",）を除去、空行を落とす
+      let lines = Array.isArray(v.lines) ? v.lines : [String(v.lines||'')];
+      lines = lines.flatMap(l => String(l).split(/[／\/\n]+/))
+                   .map(s => s.replace(/[\s\}\]",]+$/, '').trim())
+                   .filter(Boolean);
+      if(!lines.length) return;
+      const cid = (v.characterId===aId || v.characterId===bId) ? v.characterId : (cleanVerses.length%2===0?aId:bId);
+      const char = FIGHTERS[cid] || { emoji:"🎤", name: v.characterName||"?" };
+      cleanVerses.push({ characterId: cid, characterName: char.name, displayRhyme: v.displayRhyme || '', lines: lines.map(bracketToSpan) });
+    });
+    if(!cleanVerses.length) throw new Error('有効なバースが得られませんでした（別のモデルに変えてみてください）。');
+    return { data, cleanVerses };
+  };
+
+  try{
+    // 採点ゲート：閾値未満なら再生成（最大 USAGE_GATE.tries 回）、最良の試行を採用
+    const tries = USAGE_LOGIC ? USAGE_GATE.tries : 1;
+    let best = null, lastErr = null;
+    for(let t=1; t<=tries; t++){
+      if(t>1) battle.innerHTML = `<div class="cheer" style="animation-delay:0s; font-size:16px; color:var(--gold);">
+        🖥 Ollama（${model}）が納得いかず、リリックを醸造し直し中（${t}/${tries}）...</div>`;
+      try{
+        const r = await callOllama();
+        r.gate = usageGateValue(usageScore(r.cleanVerses)); r.tries = t;
+        r.full = r.cleanVerses.length >= rounds*2;             // 要求バース数に満たない出力は採点が高くても不合格
+        const rank = x => (x.full ? 10 : 0) + (x.gate ?? -1);  // 本数が揃った試行を常に優先、その中で採点最大
+        if(!best || rank(r) > rank(best)) best = r;
+        if(r.full && r.gate != null && r.gate >= USAGE_GATE.min) break;
+      }catch(e){
+        lastErr = e;
+        if(e.timeout){ if(!best) throw e; break; }   // 応答が無いなら再試行しても待たせるだけ。取れた分があればそれを出す
+        if(t===tries && !best) throw e;
+      }
+    }
+    if(!best) throw (lastErr || new Error('生成に失敗しました。'));
+    const { data, cleanVerses } = best;
+
+    // モデル出力はHTMLとして解釈させない：文字はすべてエスケープ（textContent と同じ結果）し、韻の <span class="rhyme"> だけ組み直す
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const rhymeLine = line => { const re = /<span class="rhyme">([^<]*)<\/span>/g, str = String(line); let out = '', last = 0, m;
+      while((m = re.exec(str))){ out += esc(str.slice(last, m.index)) + `<span class="rhyme">${esc(m[1])}</span>`; last = re.lastIndex; }
+      return out + esc(str.slice(last)); };
+    let html = "", delay = 0;
+    cleanVerses.forEach(v => {
+      const char = FIGHTERS[v.characterId];
+      const side = v.characterId===aId ? 'a' : 'b';
+      html += `<div class="verse ${side}" style="animation-delay:${delay}s">
+        <div class="head"><span class="em">${faceIc(v.characterId, char.emoji, 34)}</span>${char.name}<span class="rk">韻:-${esc(v.displayRhyme)}</span></div>
+        <div class="bars">${v.lines.map(rhymeLine).join("\n")}</div></div>`;
+      delay += 0.15;
+    });
+
+    html += `<div class="drop">🎤 …mic drop.</div>`;
+    html += `<div class="cheer">🍶 今宵の一杯は「${esc(data.flavor||'一献')}」で乾杯</div>`;
+    battle.innerHTML = html;
+
+    // 採掘用コーパスへ蓄積（B案と同じ器。model名で出所が分かる。gate/tries はゲートの記録）
+    saveToCorpus({ ts:new Date().toISOString(), model:`ollama:${model}`, aId, bId, bars, mode:'ollama', style: (document.getElementById('battleStyle')||{}).value, theme: currentTheme(), gate: best.gate, tries: best.tries, full: best.full, data:{ verses: cleanVerses, flavor: data.flavor||'' } });
+  }catch(error){
+    console.error(error);
+    const hint = /Failed to fetch|NetworkError|load failed|HTTP 403/i.test(error.message)
+      ? 'Ollamaに接続できません。①Ollamaが起動しているか（メニューバーの Ollama.app、またはターミナルで <code>ollama serve</code>）。<br>②公開URLから使う場合は、Ollama側の環境変数 <code>OLLAMA_ORIGINS</code> に <code>https://y-kanno-sakenote.github.io</code> を足して再起動が必要です（Macなら <code>launchctl setenv OLLAMA_ORIGINS "https://y-kanno-sakenote.github.io"</code> のあと Ollama.app を再起動）。<br>※ <code>file://</code> で開いたページからはつながりません。'
+      : error.message.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    battle.innerHTML = `<div class="cheer" style="color:var(--red);">
+      ⚠️ Ollamaでエラー。<br>${hint}<br>
+      <button class="btn btn-ghost" onclick="engineSel.value='template'; engineSel.dispatchEvent(new Event('change')); renderBattle();" style="margin-top:10px;">蔵出しで遊ぶ</button>
+    </div>`;
+  }
+}
+
+// ---- 選択UI ----
+const roster = document.getElementById('roster');
+const barsSel = document.getElementById('bars');
+const modeSel = document.getElementById('mode');
+const go = document.getElementById('go');
+const stage = document.getElementById('stage');
+const battle = document.getElementById('battle');
+const beat = document.getElementById('beat');
+const nameA = document.getElementById('nameA');
+const nameB = document.getElementById('nameB');
+const selHint = document.getElementById('selHint');
+const engineSel = document.getElementById('engine');
+const modeOpt = document.getElementById('modeOpt');
+const ollamaArea = document.getElementById('ollamaArea');
+const ollamaModelInput = document.getElementById('ollamaModel');
+const ollamaHostInput = document.getElementById('ollamaHost');
+let selected = [];
+loadMixCorpus();   // 名勝負ミックスの材料（読めなければ単語シグネチャ方式のまま）
+
+// ---- B案コーパス：Claude/Ollama の出力を溜めてA案採掘の素材にする（localStorage蓄積→.jsonl書き出し） ----
+//   ブラウザは任意ファイルへ直接書けないため、localStorageに蓄積し、書き出しボタンで gemini_corpus.jsonl を保存→docs/ へ。
+//   APIキーは絶対にコーパスへ含めない（下の saveToCorpus のレコードに apiKey を入れていないこと）。
+const CORPUS_KEY = 'brew_corpus';
+const corpusTray = document.getElementById('corpusTray');
+const corpusCountEl = document.getElementById('corpusCount');
+function loadCorpus(){ try{ return JSON.parse(localStorage.getItem(CORPUS_KEY)) || []; }catch(e){ return []; } }
+// 書き出しトレイは開発用。公開画面には出さず、URLに ?dev を付けたときだけ表示する（蓄積そのものは続ける）
+const CORPUS_DEV = typeof location !== 'undefined' && new URLSearchParams(location.search).has('dev');
+function refreshCorpusTray(){ const n = loadCorpus().length; corpusCountEl.textContent = n; corpusTray.style.display = (n && CORPUS_DEV) ? 'flex' : 'none'; }
+function saveToCorpus(rec){ try{ if(rec.data && rec.data.verses) rec.usage = usageScore(rec.data.verses); }catch(e){} const arr = loadCorpus(); arr.push(rec); localStorage.setItem(CORPUS_KEY, JSON.stringify(arr)); refreshCorpusTray(); }
+function exportCorpus(){
+  const arr = loadCorpus();
+  if(!arr.length){ toast('コーパスが空です'); return; }
+  const jsonl = arr.map(r=>JSON.stringify(r)).join('\n');
+  const blob = new Blob([jsonl], {type:'application/x-ndjson'});
+  const url = URL.createObjectURL(blob);
+  const el = document.createElement('a'); el.href = url; el.download = 'gemini_corpus.jsonl'; el.click();
+  URL.revokeObjectURL(url);
+  toast(`${arr.length}バトルを書き出しました → docs/gemini_corpus.jsonl に保存`);
+}
+document.getElementById('corpusExport').onclick = exportCorpus;
+document.getElementById('corpusClear').onclick = () => { if(confirm('蓄積したコーパスを消去しますか？（書き出し済みのファイルは残ります）')){ localStorage.removeItem(CORPUS_KEY); refreshCorpusTray(); toast('コーパスをクリアしました'); } };
+refreshCorpusTray();
+
+// 旧B案（Gemini）の自分のキー入力欄は廃止。保存されていたキーは消す
+try { localStorage.removeItem('gemini_api_key'); } catch(e) {}
+// Claude（お題でつくる）は中継の URL が入るまで選択肢に出さない
+if (!LIVE_API_URL) { const o = engineSel.querySelector('option[value="claude"]'); if (o) o.remove(); }
+// Ollama（手元のPC）は公開画面に出さない（2026-10-15 オーナー判断：精度が足りず、使えるのは手元に Ollama がある人だけ）。?dev のときだけ残す
+if (!CORPUS_DEV) { const o = engineSel.querySelector('option[value="ollama"]'); if (o) o.remove(); }
+
+// C案(ローカルLLM)の設定を復元（デフォルト: gemma4:12b / localhost:11434）
+// 旧既定の qwen2.5:7b が保存されたままなら新既定へ移す（意図した選択とは限らず、qwen は後で消す予定のため）。他のモデルを自分で入れた設定は触らない
+if (!localStorage.getItem('ollama_model_moved_20261006')) {   // 一度きり（あとで自分で qwen2.5:7b を入れ直した人は戻さない）
+  if (localStorage.getItem('ollama_model') === 'qwen2.5:7b') localStorage.setItem('ollama_model', OLLAMA_DEFAULT_MODEL);
+  localStorage.setItem('ollama_model_moved_20261006', '1');
+}
+ollamaModelInput.value = localStorage.getItem('ollama_model') || OLLAMA_DEFAULT_MODEL;
+ollamaHostInput.value = localStorage.getItem('ollama_host') || 'http://localhost:11434';
+ollamaModelInput.oninput = () => localStorage.setItem('ollama_model', ollamaModelInput.value.trim());
+ollamaHostInput.oninput = () => localStorage.setItem('ollama_host', ollamaHostInput.value.trim());
+
+// エンジン切り替え時の表示制御（A案=名勝負ミックス / B案=Claude / C案=Ollama）
+engineSel.onchange = () => {
+  const v = engineSel.value;
+  ollamaArea.style.display = (v === 'ollama') ? 'flex' : 'none';
+  modeOpt.style.display = (v === 'template') ? 'flex' : 'none';   // キャラ跨ぎ韻はA案専用
+  document.getElementById('styleOpt').style.display = (v === 'template') ? 'none' : 'flex';  // バトルスタイルはB案/C案(LLM)向け
+  document.getElementById('themeOpt').style.display = (v === 'template') ? 'none' : 'flex';  // お題も同様（A案はテンプレなので対象外）
+  // 長さ「最短」は蔵出し専用。しぼりたて等では選べなくし、選ばれていたら「ふつう」に戻す
+  const shortest = barsSel.querySelector('option[value="2"]');
+  if (shortest) { shortest.disabled = shortest.hidden = (v !== 'template'); }
+  if (v !== 'template' && barsSel.value === '2') barsSel.value = '8';
+};
+engineSel.dispatchEvent(new Event('change'));
+
+Object.entries(FIGHTERS).forEach(([id,f])=>{
+  const el = document.createElement('div');
+  el.className='fighter'; el.dataset.id=id;
+  el.innerHTML=`<span class="emoji"><img src="img/chars/${id}.png" alt="${f.name}" width="200" height="200"></span><span class="fhead"><span class="fname">${f.name}</span><button class="pinfo" title="人格を見る">ⓘ</button></span><span class="fdesc">${f.desc.split('。').filter(Boolean).map(t=>`<span class="ln">${t}。</span>`).join('')}</span>`;
+  const pic = el.querySelector('.emoji img');
+  if(pic) pic.onerror = () => {
+    // ポーズ絵が読めない時は元の絵のまま（以後このカードはポーズに替えない）。元の絵が読めない時だけ絵文字に戻す
+    if(pic.getAttribute('src').startsWith('img/pose/')){ pic.dataset.nopose='1'; pic.src=`img/chars/${id}.png`; return; }
+    pic.replaceWith(f.emoji);
+  };
+  el.onclick=()=>toggle(id);
+  el.querySelector('.pinfo').onclick=(e)=>{ e.stopPropagation(); showPersona(id); };  // 選択と衝突させない
+  roster.appendChild(el);
+});
+
+// キャラの人格シートをモーダル表示（PERSONAを直接読むのでズレなし）
+function showPersona(id){
+  const f=FIGHTERS[id], p=PERSONA[id]; if(!p) return;
+  let rows='';
+  for(const oid in FIGHTERS){ if(oid===id) continue;
+    const dis=(p.dis&&p.dis[oid])||'—', resp=(p.respect&&p.respect[oid])||'—';
+    rows+=`<tr><td>${faceIc(oid, FIGHTERS[oid].emoji, 22)} ${FIGHTERS[oid].name}</td><td class="pdis">${dis}</td><td class="presp">${resp}</td></tr>`;
+  }
+  document.getElementById('pcard').innerHTML=
+    `<button class="pclose" onclick="document.getElementById('pmodal').style.display='none'">閉じる ✕</button>`+
+    `<h3>${faceIc(id, f.emoji, 30)} ${f.name}</h3><div class="pdesc">${f.desc}</div>`+
+    `<div class="prow"><b>一人称</b>：${p.pronoun}</div>`+
+    `<div class="prow"><b>口調</b>：${p.tone}</div>`+
+    `<div class="prow"><b>誇り</b>：${p.pride}</div>`+
+    `<div class="prow"><b>弱点</b>：${p.weakness}</div>`+
+    `<div class="prow"><b>口癖</b>：${p.signature.join('・')}</div>`+
+    `<table><thead><tr><th>相手</th><th>ディス（攻め口）</th><th>リスペクト</th></tr></thead><tbody>${rows}</tbody></table>`;
+  document.getElementById('pmodal').style.display='flex';
+}
+document.getElementById('pmodal').onclick=(e)=>{ if(e.target.id==='pmodal') e.currentTarget.style.display='none'; };  // 外側クリックで閉じる
+
+function toggle(id){
+  const idx = selected.indexOf(id);
+  if(idx>=0){ selected.splice(idx,1); }
+  else if(selected.length<2){ selected.push(id); }
+  else { selected=[selected[1],id]; }
+  refreshSel();
+}
+// 選ばれたカードはポーズ違いの絵、外れたら元の絵（絵文字に戻ったカードは何もしない）
+// ポーズ絵は最初に読み込んでおく（選んだ瞬間に元の絵のまま傾き→遅れて切り替わる、を防ぐ）
+if(typeof Image!=="undefined") Object.keys(FIGHTERS).forEach(id=>{ const im=new Image(); im.src=`img/pose/${id}.png`; });
+function setPose(el, on){
+  const img = el.querySelector('.emoji img'); if(!img) return;
+  const src = `img/${on && !img.dataset.nopose ? 'pose' : 'chars'}/${el.dataset.id}.png`;
+  if(img.getAttribute('src')!==src) img.src = src;
+}
+function refreshSel(){
+  document.querySelectorAll('.fighter').forEach(el=>{
+    el.classList.remove('sel-a','sel-b');
+    const oldBadge = el.querySelector('.badge'); if(oldBadge) oldBadge.remove();
+    const i = selected.indexOf(el.dataset.id);
+    setPose(el, i>=0);
+    if(i===0){ el.classList.add('sel-a'); el.insertAdjacentHTML('beforeend','<span class="badge a">赤</span>'); }
+    if(i===1){ el.classList.add('sel-b'); el.insertAdjacentHTML('beforeend','<span class="badge b">青</span>'); }
+  });
+  go.disabled = selected.length!==2 || _generating;
+  if(selected.length===2){
+    const [a,b]=selected;
+    selHint.innerHTML = `<b style="color:var(--red)">${FIGHTERS[a].name}</b> × <b style="color:var(--blue)">${FIGHTERS[b].name}</b> ── 準備OK！`;
+  }else{
+    selHint.innerHTML = `上から2体を選ぶと対戦成立。1体目が <span style="color:var(--red)">赤コーナー</span>、2体目が <span style="color:var(--blue)">青コーナー</span>。`;
+  }
+}
+
+go.onclick = renderBattle;
+document.getElementById('regen').onclick = renderBattle;
+document.getElementById('swap').onclick = ()=>{ selected.reverse(); refreshSel(); renderBattle(); };
+document.getElementById('reset').onclick = ()=>{ stopBeat(); stage.style.display='none'; window.scrollTo({top:0,behavior:'smooth'}); };
+
+// ---- ビートエンジン：Web Audioで手続き生成（オフライン・無依存）。定番のラップビートをプリセットから選択 ----
+//   16ステップのパターン(kick/snare/hat/bass)をBPM＋スイングで並べてループ。lookaheadスケジューラで安定再生。
+const beatSel = document.getElementById('beatSel');
+const BEATS = {
+  boombap:{ bpm:88, swing:0.56, lp:20000,
+    kick:[1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+    hat:[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,1], open:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0],
+    bass:[55,0,0,0,0,0,82.41,0,0,0,65.41,0,0,0,0,0],
+    p:{kf0:130,kf1:45,kd:.34,sd:.18,st:180,hf:8000,hd:.03,hod:.16,bt:'triangle',bg:.55} },
+  lofi:{ bpm:74, swing:0.60, lp:3000,
+    kick:[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+    hat:[1,0,0,0,1,0,1,0,1,0,0,0,1,0,1,0], open:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    bass:[55,0,0,0,0,0,0,0,73.41,0,0,0,0,0,0,0],
+    p:{kf0:110,kf1:42,kd:.42,sd:.22,st:170,hf:5500,hd:.05,hod:.2,bt:'sine',bg:.5} },
+  trap:{ bpm:140, swing:0.50, lp:20000, clap:true,
+    kick:[1,0,0,0,0,0,1,0,0,0,0,1,0,0,1,0], snare:[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+    hat:[1,0,1,0,1,0,2,0,1,0,1,0,1,2,1,2], open:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    bass:[55,0,0,0,0,0,65.41,0,0,0,0,49,0,0,55,0],
+    p:{kf0:120,kf1:40,kd:.30,sd:.16,st:200,hf:9000,hd:.025,hod:.12,bt:'sine',bg:.62,glide:true} },
+  funk:{ bpm:96, swing:0.54, lp:20000,
+    kick:[1,0,0,0,0,0,1,0,0,1,0,0,0,0,1,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+    hat:[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1], open:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    bass:[55,0,55,0,0,82.41,0,0,65.41,0,0,73.41,0,82.41,0,0],
+    p:{kf0:125,kf1:44,kd:.30,sd:.18,st:185,hf:8500,hd:.028,hod:.14,bt:'sawtooth',bg:.42} },
+};
+let _ac,_master,_lp,_noise,_timer=null,_step=0,_nextT=0,_playing=false,_preset=BEATS.boombap;
+function _ensureAudio(){
+  if(!_ac){
+    _ac=new (window.AudioContext||window.webkitAudioContext)();
+    _master=_ac.createGain(); _master.gain.value=0.85;
+    _lp=_ac.createBiquadFilter(); _lp.type='lowpass'; _lp.frequency.value=20000;
+    const comp=_ac.createDynamicsCompressor();
+    _master.connect(_lp); _lp.connect(comp); comp.connect(_ac.destination);
+    _noise=_ac.createBuffer(1,_ac.sampleRate,_ac.sampleRate);
+    const d=_noise.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  }
+  if(_ac.state==='suspended') _ac.resume();
+}
+function _eg(peak,t,a,dcy){ const g=_ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+a); g.gain.exponentialRampToValueAtTime(0.0001,t+a+dcy); return g; }
+function _kick(t,p){ const o=_ac.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(p.kf0,t); o.frequency.exponentialRampToValueAtTime(p.kf1,t+0.07); const g=_eg(1,t,0.002,p.kd); o.connect(g).connect(_master); o.start(t); o.stop(t+p.kd+0.05); }
+function _noiseHit(t,peak,hp,dcy){ const n=_ac.createBufferSource(); n.buffer=_noise; const f=_ac.createBiquadFilter(); f.type='highpass'; f.frequency.value=hp; const g=_eg(peak,t,0.002,dcy); n.connect(f).connect(g).connect(_master); n.start(t); n.stop(t+dcy+0.05); }
+function _snare(t,p,clap){ if(clap){ [0,0.012,0.024].forEach(o=>_noiseHit(t+o,0.5,1800,0.09)); } else { _noiseHit(t,0.6,p.sf||1600,p.sd); const o=_ac.createOscillator(); o.type='triangle'; o.frequency.value=p.st; const g=_eg(0.35,t,0.002,p.sd*0.7); o.connect(g).connect(_master); o.start(t); o.stop(t+p.sd); } }
+function _hat(t,p,open){ _noiseHit(t, open?0.32:0.3, p.hf, open?p.hod:p.hd); }
+function _bass(t,freq,dur,p){ const o=_ac.createOscillator(); o.type=p.bt; o.frequency.setValueAtTime(freq,t); if(p.glide) o.frequency.exponentialRampToValueAtTime(freq*0.5,t+dur*0.9); const g=_eg(p.bg,t,0.006,dur); o.connect(g).connect(_master); o.start(t); o.stop(t+dur+0.05); }
+function _s16(){ return (60/_preset.bpm)/4; }
+function _schedStep(step,t){
+  const P=_preset, p=P.p, s=_s16();
+  if(P.kick[step]) _kick(t,p);
+  if(P.snare[step]) _snare(t,p,P.clap);
+  const hv=P.hat[step];
+  if(hv===1) _hat(t,p,P.open[step]);
+  else if(hv===2){ _hat(t,p,false); _hat(t+s*0.5,p,false); }   // ハイハットのロール
+  else if(P.open[step]) _hat(t,p,true);
+  if(P.bass[step]) _bass(t,P.bass[step],s*2,p);
+}
+function _scheduler(){
+  const s=_s16(), sw=_preset.swing||0.5;
+  while(_nextT < _ac.currentTime + 0.1){
+    _schedStep(_step,_nextT);
+    _nextT += (_step%2===0) ? s*2*sw : s*2*(1-sw);   // スイング（偶数16分を伸ばす）
+    _step=(_step+1)%16;
+  }
+}
+function startBeat(){
+  if(!beatSel || beatSel.value==='off') return;
+  _preset=BEATS[beatSel.value]||BEATS.boombap;
+  _ensureAudio(); if(_lp) _lp.frequency.value=_preset.lp||20000;
+  if(_playing) return;
+  _step=0; _nextT=_ac.currentTime+0.12; _playing=true; _timer=setInterval(_scheduler,25);
+}
+function stopBeat(){ _playing=false; if(_timer){ clearInterval(_timer); _timer=null; } }
+// お題を復元・保存（バトル間で使い回せるように）
+{ const th=document.getElementById('battleTheme');
+  if(th){ th.value = localStorage.getItem('battle_theme') || '';
+          th.oninput = () => localStorage.setItem('battle_theme', th.value); } }
+
+if(beatSel){
+  if(localStorage.getItem('beat_style')) beatSel.value = localStorage.getItem('beat_style');  // 選択を復元
+  beatSel.onchange=()=>{
+    localStorage.setItem('beat_style', beatSel.value);
+    if(beatSel.value==='off'){ stopBeat(); return; }
+    _preset=BEATS[beatSel.value]; if(_lp) _lp.frequency.value=_preset.lp||20000;
+    if(stage.style.display!=='none' && !_playing) startBeat();   // バトル表示中なら即鳴らす
+  };
+}
+document.getElementById('copy').onclick = ()=>{
+  const text = battle.innerText.replace(/\n{2,}/g,'\n\n');
+  navigator.clipboard.writeText(`🎤 醸造ラップバトル｜${FIGHTERS[selected[0]].name} VS ${FIGHTERS[selected[1]].name}\n\n${text}\n\n— SAKENOTE 醸造ラップバトル ジェネレーター`)
+    .then(()=>toast('リリックをコピーしました！'))
+    .catch(()=>toast('コピーに失敗…手動で選択してください'));
+};
+function toast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),1800);
+}
+
+// ---- 画像で保存：バトル結果をCanvas 2Dで共有カードに描き起こしてPNG化（外部ライブラリ不要＝オフライン維持）----
+const IMG = { W:1080, PAD:56, CARD_PAD:30, LINE:44, GAP:22, FS:29 };
+const MINCHO = '"Hiragino Mincho ProN","Yu Mincho",serif';
+const SANS = '"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif';
+// バトルDOM → 描画用データ（韻スパンは {t,r:true} セグメントとして保持）
+function collectBattle(){
+  return [...battle.querySelectorAll('.verse')].map(v=>{
+    const em = v.querySelector('.em')?.textContent || '';
+    const rk = v.querySelector('.rk')?.textContent || '';
+    const name = (v.querySelector('.head')?.textContent || '').replace(em,'').replace(rk,'').trim();
+    const lines = (v.querySelector('.bars')?.innerHTML || '').split('\n').map(html=>{
+      const segs=[]; const re=/<span class="rhyme">([^<]*)<\/span>/g; let last=0,m;
+      while((m=re.exec(html))){
+        if(m.index>last) segs.push({t:html.slice(last,m.index).replace(/<[^>]+>/g,''),r:false});
+        segs.push({t:m[1],r:true}); last=re.lastIndex;
+      }
+      if(last<html.length) segs.push({t:html.slice(last).replace(/<[^>]+>/g,''),r:false});
+      return segs.map(s=>({...s,t:s.t.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')})).filter(s=>s.t);
+    }).filter(segs=>segs.length);
+    return { side: v.classList.contains('a')?'a':'b', em, name, rk, lines };
+  });
+}
+// セグメント列を折り返して行配列にする（日本語なので1文字ずつ詰める）
+function wrapSegs(ctx, segs, maxW){
+  const out=[]; let cur=[], w=0;
+  for(const s of segs) for(const ch of s.t){
+    const cw=ctx.measureText(ch).width;
+    if(w+cw>maxW && cur.length){ out.push(cur); cur=[]; w=0; }
+    cur.push({ch,r:s.r}); w+=cw;
+  }
+  if(cur.length) out.push(cur);
+  return out;
+}
+function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function buildBattleCanvas(){
+  const verses = collectBattle();
+  if(!verses.length) return null;
+  const {W,PAD,CARD_PAD,LINE,GAP,FS} = IMG;
+  const innerW = W - PAD*2, textW = innerW - CARD_PAD*2;
+
+  // 1st pass: 測って高さを決める
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = `${FS}px ${MINCHO}`;
+  const layout = verses.map(v=>({ v, rows: v.lines.flatMap(segs=>wrapSegs(probe,segs,textW)) }));
+  const headH = 52;
+  const cardH = l => headH + l.rows.length*LINE + CARD_PAD*2;
+  const theme = lastBattleTheme;
+  const topH = 210 + (theme?46:0);
+  const H = topH + layout.reduce((s,l)=>s+cardH(l)+GAP,0) + 130;
+
+  const scale = 2;
+  const cv = document.createElement('canvas');
+  cv.width = W*scale; cv.height = H*scale;
+  const ctx = cv.getContext('2d'); ctx.scale(scale,scale);
+
+  // 背景
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#161222'); bg.addColorStop(1,'#0d0b10');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+
+  // ヘッダ
+  ctx.textBaseline='alphabetic'; ctx.textAlign='center';
+  ctx.fillStyle='#b7a98f'; ctx.font=`600 20px ${SANS}`;
+  ctx.fillText('S A K E N O T E   P R E S E N T S', W/2, 74);
+  ctx.fillStyle='#e8c15a'; ctx.font=`bold 62px ${MINCHO}`;
+  ctx.fillText('醸造ラップバトル', W/2, 142);
+  const A=FIGHTERS[selected[0]], B=FIGHTERS[selected[1]];
+  ctx.font=`bold 30px ${MINCHO}`;
+  const vsTxt=`${A.emoji} ${A.name}　VS　${B.emoji} ${B.name}`;
+  ctx.fillStyle='#f5f0e6'; ctx.fillText(vsTxt, W/2, 190);
+  if(theme){ ctx.fillStyle='#b7a98f'; ctx.font=`22px ${SANS}`; ctx.fillText(`お題：${theme}`, W/2, 228); }
+
+  // バース
+  ctx.textAlign='left';
+  let y = topH;
+  for(const l of layout){
+    const h = cardH(l), accent = l.v.side==='a' ? '#d24b4b' : '#5b8cc9';
+    ctx.fillStyle='#1a1622'; roundRect(ctx,PAD,y,innerW,h,18); ctx.fill();
+    ctx.fillStyle=accent; roundRect(ctx,PAD,y,7,h,4); ctx.fill();          // サイドの色帯
+    ctx.fillStyle=accent; ctx.font=`bold 30px ${MINCHO}`;
+    ctx.fillText(`${l.v.em} ${l.v.name}`, PAD+CARD_PAD, y+CARD_PAD+28);
+    if(l.v.rk){ ctx.fillStyle='#7a6f5c'; ctx.font=`18px ${SANS}`; ctx.textAlign='right';
+      ctx.fillText(l.v.rk, W-PAD-CARD_PAD, y+CARD_PAD+26); ctx.textAlign='left'; }
+    let ty = y + CARD_PAD + headH;
+    ctx.font=`${FS}px ${MINCHO}`;
+    for(const row of l.rows){
+      let x = PAD+CARD_PAD;
+      for(const c of row){ ctx.fillStyle = c.r ? '#e8c15a' : '#f5f0e6'; ctx.fillText(c.ch,x,ty+FS); x += ctx.measureText(c.ch).width; }
+      ty += LINE;
+    }
+    y += h + GAP;
+  }
+
+  // フッタ
+  ctx.textAlign='center';
+  ctx.fillStyle='#e8c15a'; ctx.font=`bold 30px ${MINCHO}`;
+  ctx.fillText('🎤 …mic drop.', W/2, y+40);
+  ctx.fillStyle='#7a6f5c'; ctx.font=`19px ${SANS}`;
+  ctx.fillText('jozorap.sakenote.net', W/2, y+80);
+
+  return cv;
+}
+function exportBattleImage(){
+  const cv = buildBattleCanvas();
+  if(!cv){ toast('先にバトルを生成してください'); return; }
+  const A=FIGHTERS[selected[0]], B=FIGHTERS[selected[1]];
+  cv.toBlob(blob=>{
+    if(!blob){ toast('画像の生成に失敗しました…もう一度お試しください'); return; }
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=`brew-rap_${A.name}_vs_${B.name}.png`; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url), 0);
+    toast('画像を保存しました！');
+  }, 'image/png');
+}
+document.getElementById('saveImg').onclick = exportBattleImage;
+</script>
+</body>
+</html>

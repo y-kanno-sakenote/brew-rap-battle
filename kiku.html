@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- 聞く：曲の一覧（トップの見た目にそろえる）
+     1枚＝1曲。顔2つ・誰と誰か・お題だけ。長さ・再生数・並べ替え・その場で再生は置かない（押せば曲のページ）。 -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>聞く｜醸造ラップバトル｜SAKENOTE</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .head{text-align:center;margin:0 0 24px}
+  .head .title{font-size:32px}
+  .songs{display:grid;gap:16px;margin:0;padding:0;list-style:none}
+  .row{display:flex;align-items:center;gap:16px;padding:16px;text-decoration:none;
+       -webkit-tap-highlight-color:transparent;transition:transform .18s,border-color .18s}
+  .row:hover{transform:translateY(-3px);border-color:var(--gold2)}
+  .pair{display:flex;flex:none}
+  .pair .face+.face{margin-left:-14px}
+  .row b{display:block;font-family:var(--mincho);font-weight:800;font-size:17px;line-height:1.5}
+  .row .vsx{color:var(--gold);font-size:13px;letter-spacing:.1em;margin:0 4px}
+  .row .sub{display:block}
+  @media (prefers-reduced-motion:reduce){.row{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="./">醸造ラップバトル</a>
+  <header class="head">
+    <h1 class="title">聞く</h1>
+  </header>
+  <ul class="songs" id="songs"></ul>
+  <footer><p>歌詞も声もAIで作ったもの。<br>© SAKENOTE</p></footer>
+</div>
+<script src="songs/songs.js"></script>
+<script>
+  document.getElementById("songs").innerHTML = SONGS.map(s => `
+    <li><a class="row panel" href="kyoku.html#${s.id}">
+      <span class="pair">${s.chars.map(c => `<img class="face" src="img/faces/${c}.png" alt="" width="56" height="56">`).join("")}</span>
+      <span><b>${NAMES[s.chars[0]]}<span class="vsx">vs</span>${NAMES[s.chars[1]]}</b>${s.theme ? `<span class="sub">お題　${s.theme}</span>` : ""}</span>
+    </a></li>`).join("");
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // 名勝負ミックス（コーパス2行組の組み替え）の機械検証
 // 使い方: node mix_test.js   （コーパスが増えたら・組み替え規則を触ったら実行）
 const fs=require('fs');
-const html=fs.readFileSync(__dirname+'/index.html','utf8');
+const html=fs.readFileSync(__dirname+'/tsukuru.html','utf8');
 const script=html.slice(html.indexOf('<script>')+8, html.indexOf('// ---- 選択UI ----'));
 const sb={}; new Function('sandbox',script+'\n;Object.assign(sandbox,{FIGHTERS,parseCorpus,corpusBattle,rng,CP_RESP,CP_CONN,cpPicked,cpQuotes});')(sb);
 const {FIGHTERS,parseCorpus,corpusBattle,rng,CP_RESP,CP_CONN,cpPicked,cpQuotes}=sb;

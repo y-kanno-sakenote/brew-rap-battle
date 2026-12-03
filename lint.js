@@ -1,7 +1,7 @@
 // 醸造ラップバトル 意味整合リンター（R2 形の純度 / R3 スロット適合）
 // 使い方: node lint.js  （語やフレームを足したら必ず実行。0件で適合）
 const fs=require('fs');
-const html=fs.readFileSync(__dirname+'/index.html','utf8');
+const html=fs.readFileSync(__dirname+'/tsukuru.html','utf8');
 const script=html.slice(html.indexOf('<script>')+8, html.indexOf('// ---- 選択UI ----'));
 const sb={}; new Function('sandbox',script+'\n;Object.assign(sandbox,{FIGHTERS,ROLE_WORDS,ROLE_SIG,ROLE_SOFT,VOCAB,VOCAB_ATTRS,OWNER_OF,vowels,yomiOf});')(sb);
 const {FIGHTERS,ROLE_WORDS,ROLE_SIG,ROLE_SOFT,VOCAB,VOCAB_ATTRS,OWNER_OF,vowels,yomiOf}=sb;

@@ -2,7 +2,7 @@
 // 使い方: node docs/dump_personas.js   （index.html の PERSONA が正典。編集したら再実行）
 const fs = require('fs');
 const dir = __dirname + '/..';
-const html = fs.readFileSync(dir + '/index.html', 'utf8');
+const html = fs.readFileSync(dir + '/tsukuru.html', 'utf8');
 const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('// ---- 選択UI ----'));
 const sb = {};
 new Function('s', script + '\n;Object.assign(s,{FIGHTERS,PERSONA});')(sb);
