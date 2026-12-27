@@ -106,7 +106,7 @@ dialog::backdrop{background:rgba(5,3,8,.78)}
 #who dl{margin:16px 0;font-size:15px} #who dt{color:var(--gold);font-weight:700;font-size:13px} #who dd{margin:0 0 12px}
 #who ul{margin:0;padding:0;list-style:none;text-align:left;font-size:14px;color:var(--ink)} #who li{margin:0 0 14px} #who li b{display:block;color:var(--gold);font-size:13px} #who li span{display:block}
 #pic img{display:block;width:100%;height:auto;border-radius:10px}
-.wait{margin:24px 0;text-align:center;text-wrap:balance;font:800 16px/1.8 var(--mincho)}
+.wait{margin:24px 0;text-align:center;font:800 16px/1.8 var(--mincho)}
 .wait.on{color:var(--gold);animation:pulse 2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.wait.on{animation:none}}
@@ -226,7 +226,7 @@ async function draw(){
   let rs; try{rs=(await stock()).filter(b=>keyOf(pairOf(b))===k)}catch{rs=null}
   clearTimeout(slow); if(st.kura.length!==2||keyOf(st.kura)!==k)return; /* 読んでいる間に選び直していたら出さない */
   $("kuraStage").hidden=false; $("kuraNext").hidden=$("kuraSave").hidden=!rs?.length;
-  if(!rs?.length){$("kuraBattle").innerHTML=`<p class="wait">読み込めませんでした。もう一度2体を選んでください</p>`;return}
+  if(!rs?.length){$("kuraBattle").innerHTML=`<p class="wait">読み込めませんでした。<br>もう一度2体を選んでください</p>`;return}
   if(!queue[k]?.length){const isNew=b=>b.d>=SINCE;
     queue[k]=[...shuffle(rs.filter(isNew)),...shuffle(rs.filter(b=>!isNew(b)))]; if(queue[k][0]===cur.kura?.b&&queue[k].length>1)queue[k].push(queue[k].shift());}
   const b=queue[k].shift(); put("kura",b,"kuradashi",md(b.d)); into("kuraStage");
@@ -241,7 +241,7 @@ let busy=false;
 const ready=()=>{paint("shibori");$("go").disabled=busy||!(st.shibori.length===2&&$("theme").value.trim())};
 pick("shibori",ready); $("theme").oninput=ready;
 $("go").onclick=async()=>{
-  const [aId,bId]=st.shibori, theme=$("theme").value.trim(), say=(m,on)=>`<p class="wait${on?" on":""}" role="status">${esc(m)}</p>`;
+  const [aId,bId]=st.shibori, theme=$("theme").value.trim(), say=(m,on)=>`<p class="wait${on?" on":""}" role="status">${esc(m).replace(/。(?=.)/g,"。<br>")}</p>`;
   busy=true; ready(); $("shiboriSave").hidden=true; $("shiboriStage").hidden=false;
   $("shiboriBattle").innerHTML=head({t:theme,v:[[aId],[bId]]})+say("韻を練っています…（1〜2分）",true); into("shiboriStage");
   const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),LIMIT);
