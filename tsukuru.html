@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>醸造ラップバトル ジェネレーター｜SAKENOTE</title>
+<script id="only-dev">
+  // 2026-12-28 作る画面はトップ（index.html）に移した。ここは道具用（?dev の時だけ開く。検査の道具もここのエンジンを読む）
+  if (location.protocol !== 'file:' && !new URLSearchParams(location.search).has('dev')) location.replace('./');
+</script>
 <style>
   :root{
     --bg:#0d0b10; --bg2:#15121b; --ink:#f5f0e6; --sub:#b7a98f;
