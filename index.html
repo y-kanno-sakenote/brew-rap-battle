@@ -60,7 +60,9 @@ main section h2{margin:0 0 16px}
 .verse.b h3{color:var(--bluet)}
 .verse h3 img{width:34px;height:34px;border-radius:50%;background:#f4ecdc;border:2px solid #fff;object-fit:cover}
 .verse p{margin:0 0 10px;font-family:var(--mincho);font-size:17px;line-height:1.75}
-.verse em{white-space:nowrap;font-style:normal;font-weight:700;color:var(--gold)}
+.verse em.long{white-space:normal}
+.verse em:not(.long){white-space:nowrap}
+.verse em{font-style:normal;font-weight:700;color:var(--gold)}
 #kuraStage,#shiboriStage{scroll-margin-top:20px}
 #shiboriStage{margin-top:40px}
 .next{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:24px 0 0}
@@ -167,7 +169,7 @@ const IDS=Object.keys(CHARS), NAMES=Object.fromEntries(IDS.map(c=>[c,CHARS[c].na
 const STAMPS={kuradashi:"蔵出し",shiboritate:"しぼりたて"};
 const VIEWS=["top","kura","shibori"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const mark=s=>esc(s).replace(/【([^【】]+)】/g,"<em>$1</em>");
+const mark=s=>esc(s).replace(/【([^【】]+)】/g,(_,w)=>`<em${w.length>14?' class="long"':""}>${w}</em>`);
 const md=d=>{const [,m,x]=d.split("-");return `${+m}月${+x}日`};
 const pairOf=b=>[b.v[0][0],b.v[1][0]], keyOf=p=>[...p].sort().join("-");
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -182,7 +184,7 @@ function show(b,stamp,label){
 }
 
 /* 名勝負（docs/claude_corpus.jsonl）を読む。1行＝1本。読めない行は飛ばす
-   見るに出すのは、12/23以降の全部と、それより前から選んだ分（行番号）。名勝負の行は消したり詰めたりしない決まりなので、番号はずれない */
+   見るに出すのは、12/23以降の全部と、それより前から選んだ分（行番号）。番号で指しているので、名勝負の行を消したり詰めたりしないこと（docs/weak_verses.json も同じ） */
 const SRC="docs/claude_corpus.jsonl", SINCE="2026-12-23", OLD=new Set([16,18,24,36,53,54,56,63,69,70,78,148,201,212,253,282,292,293,294,300,305,339,351,357,363,375,378,381,387,390,392,395,396,402,407,408,409,415,417,422,424,430,438,447,453,456,464,471,475,478,481,482,485,489,493,497,507,509,525,530,536,551,554,560,566,583,589,590,602,605,614,618,632,637,641,650,652,656,658,662,666,669,674,680,686,687,688,692,694,695,697,698,699,700,703,704,705,706,707,708,716,719,722,724,729,730,735,737,740,746,748,750,751,752,757,758,759,760]);
 const jst=t=>new Date(new Date(t).getTime()+324e5).toISOString().slice(0,10);
 const plain=s=>String(s).replace(/<span class="rhyme">(.*?)<\/span>/g,"【$1】").replace(/<[^>]*>/g,"");
@@ -275,16 +277,16 @@ function who(c){
 document.addEventListener("click",e=>{const t=e.target.closest("[data-who]");if(t)who(t.dataset.who);
   if(e.target.matches("dialog")){const q=e.target.getBoundingClientRect();if(e.clientX<q.left||e.clientX>q.right||e.clientY<q.top||e.clientY>q.bottom)e.target.close()}});
 
-/* 画像で保存：バトル1本を1080幅の縦長の画像に描く。韻の語は途中で折り返さない */
+/* 画像で保存：バトル1本を1080幅の縦長の画像に描く。韻の語は途中で折り返さない（1行に入らない長さの時だけ割る） */
 const M='"Hiragino Mincho ProN","Yu Mincho",serif', G='"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif';
 const load=s=>new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=s});
 function rows(x,line,max){
-  const u=[];line.split(/(【[^】]+】)/).filter(Boolean).forEach(t=>{const r=t[0]==="【";
-    if(r)u.push({t:t.slice(1,-1),r});else for(const ch of t){const p=u.at(-1);if(p&&/[、。，．！？」』）…ー・ゃゅょっぁぃぅぇぉャュョッァィゥェォ]/.test(ch))u.push({t:ch,r:false,glue:true});else u.push({t:ch,r:false})}});
+  const u=[];line.split(/(【[^】]+】)/).filter(Boolean).forEach(t=>{const r=t[0]==="【"; if(r)t=t.slice(1,-1);
+    if(r&&x.measureText(t).width<=max*.9)u.push({t,r});else for(const ch of t){const p=u.at(-1);if(p&&/[、。，．！？」』）…ー・ゃゅょっぁぃぅぇぉャュョッァィゥェォ]/.test(ch))u.push({t:ch,r,glue:true});else u.push({t:ch,r})}});
   const W=a=>a.reduce((s,k)=>s+x.measureText(k.t).width,0), out=[];
   for(let rest=u;rest.length;){
     if(W(rest)<=max){out.push(rest);break}
-    let n=0,w=0;while(w+x.measureText(rest[n].t).width<=max)w+=x.measureText(rest[n++].t).width;
+    let n=0,w=0;while(!n||w+x.measureText(rest[n].t).width<=max)w+=x.measureText(rest[n++].t).width;
     while(n>1&&rest[n].glue)n--;
     const c=rest.slice(0,n).findLastIndex(k=>k.t==="、"||k.t==="。"); if(c>n*.35)n=c+1;
     out.push(rest.slice(0,n));rest=rest.slice(n);
