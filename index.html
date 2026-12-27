@@ -150,7 +150,7 @@ footer p{margin:0}
     <label class="field">締め方<select id="style"><option value="standard">認め合う</option><option value="savage">煽りきる</option></select></label></details>
     <div class="next"><button class="btn main" id="go" disabled>バトル開始</button></div>
     <section id="shiboriStage" hidden>
-      <div id="shiboriBattle"></div>
+      <div id="shiboriSay"></div><div id="shiboriBattle"></div>
       <p class="again" id="shiboriSave" hidden><button data-save="shibori">画像で保存</button><button id="redo">お題を変える</button></p>
     </section>
   </main>
@@ -226,7 +226,7 @@ async function draw(){
   let rs; try{rs=(await stock()).filter(b=>keyOf(pairOf(b))===k)}catch{rs=null}
   clearTimeout(slow); if(st.kura.length!==2||keyOf(st.kura)!==k)return; /* 読んでいる間に選び直していたら出さない */
   $("kuraStage").hidden=false; $("kuraNext").hidden=$("kuraSave").hidden=!rs?.length;
-  if(!rs?.length){$("kuraBattle").innerHTML=`<p class="wait">読み込めませんでした。<br>もう一度2体を選んでください</p>`;return}
+  if(!rs?.length){$("kuraBattle").innerHTML=`<p class="wait">読み込めませんでした</p><div class="next"><button class="btn" id="retry">もう一度</button></div>`;$("retry").onclick=draw;return}
   if(!queue[k]?.length){const isNew=b=>b.d>=SINCE;
     queue[k]=[...shuffle(rs.filter(isNew)),...shuffle(rs.filter(b=>!isNew(b)))]; if(queue[k][0]===cur.kura?.b&&queue[k].length>1)queue[k].push(queue[k].shift());}
   const b=queue[k].shift(); put("kura",b,"kuradashi",md(b.d)); into("kuraStage");
@@ -237,23 +237,26 @@ $("again").onclick=()=>{st.kura=[];paint("kura");$("kuraStage").hidden=true;scro
 
 /* お題を出す：中継（worker/）が書いて韻を確かめ、{verses, meta} を返す。先に選んだほうが先攻。1日・1か月の上限も中継が見る */
 const LIVE="https://brew-rap-live.sakenote.workers.dev", LIMIT=200000; /* 中継の書き直し（最大約185秒）まで待つ */
-let busy=false;
-const ready=()=>{paint("shibori");$("go").disabled=busy||!(st.shibori.length===2&&$("theme").value.trim())};
+let busy=false, over=false; /* over＝今日か今月の分が終わった。押しても断られるので、開き直すまで押せなくする */
+const ready=()=>{paint("shibori");$("go").disabled=busy||over||!(st.shibori.length===2&&$("theme").value.trim())};
 pick("shibori",ready); $("theme").oninput=ready;
 $("go").onclick=async()=>{
-  const [aId,bId]=st.shibori, theme=$("theme").value.trim(), say=(m,on)=>`<p class="wait${on?" on":""}" role="status">${esc(m).replace(/。(?=.)/g,"。<br>")}</p>`;
-  busy=true; ready(); $("shiboriSave").hidden=true; $("shiboriStage").hidden=false;
+  const [aId,bId]=st.shibori, theme=$("theme").value.trim(), say=(m,on)=>`<p class="wait${on?" on":""}" role="status">${esc(m).replace(/。(?=.)/g,"。<br>")}</p>`, NG="うまく書けませんでした。もう一度押してください";
+  busy=true; ready(); $("shiboriSave").hidden=true; $("shiboriStage").hidden=false; $("shiboriSay").innerHTML="";
   $("shiboriBattle").innerHTML=head({t:theme,v:[[aId],[bId]]})+say("韻を練っています…（1〜2分）",true); into("shiboriStage");
-  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),LIMIT);
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),LIMIT), awake=navigator.wakeLock?.request("screen").catch(()=>null); /* 待つ間に画面が消えると通信が切れる */
   try{
     const res=await fetch(LIVE,{signal:ctl.signal,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({aId,bId,bars:+$("bars").value,style:$("style").value,theme})});
     const j=await res.json().catch(e=>{if(ctl.signal.aborted)throw e;return {}});
-    if(!res.ok)throw {say:j.message||(res.status===429?"今日の分は終わりました":`うまくつながりませんでした（${res.status}）`)};
-    let b; try{b=toBattle(j.verses,theme,Date.now())}catch{throw {say:"うまく書けませんでした。もう一度押してください"}}
-    put("shibori",b,"shiboritate"); $("shiboriSave").hidden=false;
+    if(res.status===429)over=true;
+    if(!res.ok)throw {say:j.message||(over?"今日の分は終わりました":NG)};
+    let b; try{b=toBattle(j.verses,theme,Date.now())}catch{throw {say:NG}}
+    put("shibori",b,"shiboritate");
   }catch(e){
-    $("shiboriBattle").innerHTML=say(e.say||(ctl.signal.aborted?"時間がかかりすぎました。もう一度押してください":"つながりませんでした。通信を確かめてもう一度押してください"))+`<div class="next"><a class="btn" href="#kura">書きためたバトルを見る</a></div>`;
-  }finally{clearTimeout(timer);busy=false;ready()}
+    const had=cur.shibori; /* 前にできた1本があれば、知らせの下に戻す */
+    $("shiboriSay").innerHTML=say(e.say||(ctl.signal.aborted?"時間がかかりすぎました。もう一度押してください":"つながりませんでした。通信を確かめてもう一度押してください"))+(had?"":`<div class="next"><a class="btn${over?" main":""}" href="#kura">書きためたバトルを見る</a></div>`);
+    if(had)put("shibori",had.b,had.stamp);else $("shiboriBattle").innerHTML="";
+  }finally{clearTimeout(timer);awake?.then(l=>l?.release());busy=false;ready();$("shiboriSave").hidden=!cur.shibori;into("shiboriStage")}
 };
 $("redo").onclick=()=>{scrollTo(0,0);$("theme").focus({preventScroll:true});$("theme").select()};
 document.querySelectorAll("[data-pair]").forEach(a=>a.addEventListener("click",()=>{st.shibori=[...st.kura];ready();}));
